@@ -102,6 +102,8 @@ export interface ViewerAction<T extends Photo> {
 
 export interface ViewerOptions<T extends Photo> {
   index: number;
+  /** Be there at once instead of growing out of the grid, for going back to a picture after a reload. */
+  instant?: boolean;
   look?: Look;
   /** Two short lines at the top. */
   title?: (item: T, index: number, total: number) => { title: string; detail?: string };

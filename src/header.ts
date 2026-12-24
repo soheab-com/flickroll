@@ -10,6 +10,9 @@ export interface HeaderOptions<T extends Photo> {
   items: readonly T[];
   filters?: readonly Filter<T>[];
   sorts?: readonly Sort<T>[];
+  /** The filters and the sort to start with. */
+  state?: FilterState;
+  sort?: string;
   look?: Look;
   allLabel?: string;
   /** What the items are called: `(n) => n === 1 ? '1 item' : `${n} items``. */
@@ -35,8 +38,8 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   const count = options.count ?? ((total) => `${total.toLocaleString()} ${total === 1 ? 'item' : 'items'}`);
   const write = options.date ?? ((from, to) => describeDates(from, to, undefined, options.locale));
   let look = options.look ?? 'glass';
-  let sort = sorts[0];
-  let total = options.items.length;
+  let sort = sorts.find((choice) => choice.id === options.sort) ?? sorts[0];
+  let total = 0;
   let status: string | null = null;
   let seen: readonly T[] = [];
 
@@ -61,6 +64,7 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     items: options.items,
     filters: options.filters ?? [],
     look,
+    ...(options.state && { state: options.state }),
     ...(options.allLabel && { allLabel: options.allLabel }),
     onChange(items, state) {
       total = items.length;
@@ -68,6 +72,7 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
       options.onChange(sorted(items), state);
     },
   });
+  total = bar.result.length;
   if (sorts.length || options.menu) {
     // It's about how the pictures lie rather than which ones, so it comes before the filters, without a label.
     const order = make('button', 'sbx-chip sbx-chip-sort', icons.updown);
@@ -154,6 +159,13 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     /** An empty line between the title and the filters, for a search field. */
     below,
     filters: bar,
+    /** The items as they are filtered and sorted now. */
+    get items() {
+      return sorted(bar.result);
+    },
+    get sort() {
+      return sort?.id;
+    },
     /** Tell it which items are on screen: pass the grid's `onView` on to it. */
     view(items: readonly T[]) {
       seen = items;

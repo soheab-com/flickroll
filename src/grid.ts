@@ -29,6 +29,12 @@ export interface Grid<T extends Photo> {
   readonly selecting: boolean;
   readonly selected: T[];
   readonly shape: Shape;
+  /** The zoom step it's at, to give back as `step` another time. */
+  readonly step: number;
+  /** The picture at the top of the screen and how far it has scrolled past. Null above the grid. */
+  readonly place: { id: string; past: number } | null;
+  /** Go to a place without movement. */
+  scrollTo(id: string, past?: number): void;
   /** One step closer (-1) or further away (1). */
   zoom(direction: -1 | 1): void;
   setShape(shape: Shape): void;
@@ -756,19 +762,42 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     endPinch(1, 9);
   }
 
+  function placeNow() {
+    const [top] = visible();
+    if (top <= 0 || !items.length) return null;
+    const [index] = between(layer.layout, top, top + 1);
+    const at = Math.min(index, items.length - 1);
+    const box = layer.layout.boxes[at]!;
+    // As a share of its height, so it still fits when the pictures have another size.
+    return { id: items[at]!.id, past: (top - box.y) / box.h };
+  }
+  function goTo(id: string, past = 0) {
+    const box = layer.layout.boxes[items.findIndex((item) => item.id === id)];
+    if (!box) return;
+    const [top] = visible();
+    scroller.scrollTop += box.y + box.h * past - top;
+    render();
+  }
+
   let queued = 0;
   const later = () => {
     queued ||= requestAnimationFrame(() => {
       queued = 0;
+      // A turned phone reports scrolling before the grid has its new width. That isn't a new place.
+      if (Math.abs(root.clientWidth - width) < 0.5) held = placeNow();
       render();
     });
   };
   document.addEventListener('scroll', later, { capture: true, passive: true, signal });
   addEventListener('resize', later, { signal });
+  /** The place to go back to when the width changes. */
+  let held: { id: string; past: number } | null = null;
   const observer = new ResizeObserver(() => {
     if (Math.abs(root.clientWidth - width) < 0.5) return;
+    const place = held;
     width = root.clientWidth;
     rebuild();
+    if (place) goTo(place.id, place.past);
   });
   observer.observe(root);
   width = root.clientWidth;
@@ -789,6 +818,13 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     get shape() {
       return shape;
     },
+    get step() {
+      return step;
+    },
+    get place() {
+      return placeNow();
+    },
+    scrollTo: goTo,
     zoom,
     setShape(next) {
       if (next === shape) return;

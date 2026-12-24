@@ -847,8 +847,9 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   }
   build();
   describe();
-  const from = fromGrid();
-  move.set({ ...home, ...(from ?? { s: 0.9 }), o: 0 });
+  const from = options.instant ? home : fromGrid();
+  move.set({ ...home, ...(from ?? { s: 0.9 }), o: options.instant ? 1 : 0 });
+  if (options.instant) root.classList.remove('sbx-moving');
   film.measure();
   film.follow(at);
   move.to(home, {}, () => root.classList.remove('sbx-moving'));

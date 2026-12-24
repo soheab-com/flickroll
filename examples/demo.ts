@@ -2,13 +2,16 @@ import { filePreview, pdfFile, textFile } from '../src/files/index.js';
 import {
   confirmFrom,
   type Grid,
+  type Header,
   icons,
+  keepPlace,
   type Look,
   mountBackGesture,
   mountGrid,
   mountHeader,
   openViewer,
   type Photo,
+  recallPlace,
   snapshot,
   type Viewer,
 } from '../src/index.js';
@@ -78,6 +81,7 @@ if (query.has('files')) {
 const page = document.querySelector<HTMLElement>('#page')!;
 let grid: Grid<Photo> | null = null;
 let viewer: Viewer | null = null;
+let library: Header<Photo> | null = null;
 let view: ((items: readonly Photo[]) => void) | null = null;
 let before: { scroll: number; picture: HTMLElement } | null = null;
 
@@ -112,7 +116,10 @@ function albums(scroll = 0) {
   scrollTo(0, scroll);
 }
 
-function album(number: number) {
+const PLACE = 'demo-place';
+function album(number: number, back = false) {
+  const place = back ? recallPlace(PLACE) : null;
+  sessionStorage.setItem('demo-album', String(number));
   const header = heading(`Album ${number}`);
   const chip = document.createElement('div');
   chip.className = 'chip';
@@ -128,6 +135,7 @@ function album(number: number) {
       title: `Album ${number}`,
       items,
       look,
+      ...(place?.filters && { state: place.filters }),
       date: (date) => date.toISOString().slice(0, 10),
       filters: [
         { id: 'even', label: 'Even', test: even },
@@ -143,10 +151,40 @@ function album(number: number) {
       onChange: (next) => grid?.setItems(next),
     });
     view = top.view;
+    library = top;
   }
+  const show = (index: number, instant = false) => {
+    viewer = openViewer(grid!, {
+      index,
+      instant,
+      onIndex: (_, item) => keeper.opened(item.id),
+      onClose: () => keeper.opened(null),
+      look,
+      actions: [
+        {
+          id: 'delete',
+          label: 'Delete',
+          icon: icons.bin,
+          place: 'end',
+          run: async (item, opened, from) => {
+            if (!(await confirmFrom(from, { message: 'Really delete it?', action: 'Delete picture', look }))) return;
+            await opened.remove(() => grid?.setItems(grid.items.filter((other) => other.id !== item.id)));
+          },
+        },
+      ],
+      float: true,
+      info: (item) => {
+        const facts = document.createElement('div');
+        facts.className = 'facts';
+        facts.innerHTML = `<h2>${item.alt}</h2><p>${item.width} by ${item.height}</p><p>Drawn in the browser for this demo.</p>`;
+        return facts;
+      },
+    });
+  };
   grid = mountGrid(page, {
     onView: (seen) => view?.(seen),
-    items,
+    items: library?.items ?? items,
+    ...(place && { step: place.step, shape: place.shape }),
     look,
     selectable: true,
     dates: query.has('dates') ? { locale: 'en-GB' } : false,
@@ -154,31 +192,12 @@ function album(number: number) {
       select.textContent = selecting ? `Done (${chosen.length})` : 'Select';
     },
     onOpen: (index) => {
-      viewer = openViewer(grid!, {
-        index,
-        look,
-        actions: [
-          {
-            id: 'delete',
-            label: 'Delete',
-            icon: icons.bin,
-            place: 'end',
-            run: async (item, opened, from) => {
-              if (!(await confirmFrom(from, { message: 'Really delete it?', action: 'Delete picture', look }))) return;
-              await opened.remove(() => grid?.setItems(grid.items.filter((other) => other.id !== item.id)));
-            },
-          },
-        ],
-        float: true,
-        info: (item) => {
-          const facts = document.createElement('div');
-          facts.className = 'facts';
-          facts.innerHTML = `<h2>${item.alt}</h2><p>${item.width} by ${item.height}</p><p>Drawn in the browser for this demo.</p>`;
-          return facts;
-        },
-      });
+      show(index);
     },
   });
+  const keeper = keepPlace({ name: PLACE, grid, ...(library && { header: library }) }, place);
+  const open = place?.open ? grid.items.findIndex((item) => item.id === place.open) : -1;
+  if (open >= 0) show(open, true);
   const select = button('Select', () => grid?.select(!grid.selecting));
   header.append(
     button('Shape', () => grid?.setShape(grid.shape === 'square' ? 'whole' : 'square')),
@@ -195,7 +214,9 @@ mountBackGesture({
   enabled: () => !grid?.selecting,
   onBack: () => albums(before?.scroll ?? 0),
 });
-albums();
+const last = Number(sessionStorage.getItem('demo-album'));
+if (query.has('keep') && last) album(last, true);
+else albums();
 Object.assign(window, {
   demo: {
     get grid() {

@@ -27,6 +27,8 @@ const WIDE = 900;
 const SIDE = 342;
 const PLAYER = 100;
 const MAX_ZOOM = 4;
+/** Zoomed out to less than this, letting go puts the picture back in the grid. */
+const LEAVE = 0.8;
 
 interface Rect {
   x: number;
@@ -528,6 +530,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     clearTimeout(tap);
     clearTimeout(resting);
     clearTimeout(holding);
+    clearTimeout(squeezed);
     for (const { player, document: view } of slides.values()) {
       player?.destroy();
       view?.destroy();
@@ -550,6 +553,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     v: ReturnType<typeof grab>;
     axis: Axis | null;
     spread: number;
+    /** Follows the size, in thousandths. */
+    sizes: ReturnType<typeof createTracker>;
     tracker: ReturnType<typeof createTracker>;
     moved: boolean;
     target: Element;
@@ -565,6 +570,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   }
   const fingers = new Map<number, Point>();
   let g: Gesture | null = null;
+  /** More than one finger took part, so it can't be a tap. */
+  let several = false;
   let tap = 0;
   let swallow = false;
   let holding = 0;
@@ -596,12 +603,24 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     move.set(now);
     return now;
   }
+  /** How much of the background there still is for a picture zoomed out to `s`. */
+  const seen = (s: number) => 1 - clamp((1 - s) / 0.55, 0, 0.9);
   const reach = (s: number) => ({ x: Math.max(0, (rect().w * s - W) / 2), y: Math.max(0, (rect().h * s - H) / 2) });
   function begin(target: Element, moved = false) {
     const v = grab();
     const two = fingers.size > 1;
     const axis: Axis | null = two && !items[at]!.document ? 'pinch' : v.s > 1.02 ? 'pan' : null;
-    g = { ...centre(), v, axis, spread: two ? spread() : 0, tracker: createTracker(), moved, target, ready: v.i > 0.5 };
+    g = {
+      ...centre(),
+      v,
+      axis,
+      spread: two ? spread() : 0,
+      sizes: createTracker(),
+      tracker: createTracker(),
+      moved,
+      target,
+      ready: v.i > 0.5,
+    };
   }
   root.addEventListener(
     'pointerdown',
@@ -615,6 +634,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       if (details.contains(target) && details.scrollHeight > details.clientHeight + 1) return;
       settle();
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      several = fingers.size > 1;
       begin(target, g?.moved);
       // Holding a video plays it at double speed.
       slow();
@@ -668,8 +688,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       const { v } = g;
       if (g.axis === 'pinch') {
         const raw = (v.s * spread()) / g.spread;
-        const s =
-          raw > MAX_ZOOM ? MAX_ZOOM + rubberBand(raw - MAX_ZOOM, MAX_ZOOM) : raw < 1 ? 1 - rubberBand(1 - raw, 1) : raw;
+        // Smaller than the screen it stays in the fingers, on its way back to the grid.
+        const s = raw > MAX_ZOOM ? MAX_ZOOM + rubberBand(raw - MAX_ZOOM, MAX_ZOOM) : soften(raw, 0.3, MAX_ZOOM, 0.3);
         const r = rect();
         const ox = g.x - r.x - r.w / 2;
         const oy = g.y - r.y - r.h / 2;
@@ -679,10 +699,12 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
           s,
           x: ox + dx - (ox - v.x) * k,
           y: oy + dy - (oy - v.y) * k,
-          o: s < 1 ? Math.max(0.3, s) : 1,
+          o: seen(s),
         });
-        // The ends of the zoom.
-        turn(raw > MAX_ZOOM || raw < 1);
+        g.sizes.add(s * 1000, 0);
+        root.classList.toggle('flk-moving', s < 0.97);
+        // The end of the zoom, or small enough to go back.
+        turn(raw > MAX_ZOOM || s < LEAVE);
       } else if (g.axis === 'pan') {
         const limit = reach(v.s);
         move.set({ ...v, x: soften(v.x + dx, -limit.x, limit.x, W), y: soften(v.y + dy, -limit.y, limit.y, H) });
@@ -732,8 +754,10 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       return;
     }
     if (!fingers.delete(event.pointerId) || !g) return;
+    // Fingers never leave at the same moment. With the picture zoomed out, the first one to go decides.
+    if (g.axis === 'pinch' && move.now.s < 1) fingers.clear();
     if (fingers.size) return begin(g.target, g.moved);
-    const { axis, moved, tracker, target, ready } = g;
+    const { axis, moved, tracker, sizes, target, ready } = g;
     const speed = tracker.speed();
     const v = move.now;
     g = null;
@@ -742,7 +766,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     if (slow()) return;
     // The browser took over, to scroll a document.
     if (!moved && event.type === 'pointercancel') return;
-    if (!moved) return tapped(event, target);
+    if (!moved) return several ? undefined : tapped(event, target);
     // A quick flick does it without ever reaching that point, so it ticks as it leaves.
     const flick = () => ready || feel.release('medium');
     const stay = () => root.classList.remove('flk-moving');
@@ -780,7 +804,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       root.classList.toggle('flk-informed', open);
       move.to({ ...home, i: open ? 1 : 0 }, { i: -speed.y / panelHeight });
     } else {
-      if (v.s < 0.82) return close();
+      if (v.s < 1 && v.s + (sizes.speed().x / 1000) * 0.12 < LEAVE) {
+        flick();
+        return close({ x: speed.x, y: speed.y });
+      }
+      stay();
       const s = clamp(v.s, 1, MAX_ZOOM);
       const limit = reach(s);
       const k = s / v.s;
@@ -877,12 +905,30 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     { signal },
   );
   let turned = 0;
+  let squeezed = 0;
   root.addEventListener(
     'wheel',
     (event) => {
       if ((event.target as Element).closest('.flk-info, .flk-strip, .flk-shelf, .flk-doc')) return;
       event.preventDefault();
+      if (closing) return;
       const { s } = move.now;
+      // Zooming out of a whole picture leads back to the grid, once the wheel or the trackpad stops.
+      const smaller = s * Math.exp(-clamp(event.deltaY, -40, 40) / 160);
+      if (event.ctrlKey && (squeezed ? smaller < 1 : s <= 1.001 && event.deltaY > 0)) {
+        settle();
+        const to = Math.max(0.3, smaller);
+        root.classList.add('flk-moving');
+        move.set({ ...move.now, s: to, o: seen(to) });
+        clearTimeout(squeezed);
+        squeezed = window.setTimeout(() => {
+          squeezed = 0;
+          if (move.now.s < LEAVE) return close();
+          root.classList.remove('flk-moving');
+          move.to(home);
+        }, 160);
+        return;
+      }
       if (event.ctrlKey || s > 1.02)
         return zoomAt(event.clientX, event.clientY, clamp(s * Math.exp(-event.deltaY / 220), 1, MAX_ZOOM));
       if (Math.abs(event.deltaX) > 24 && performance.now() - turned > 450) {

@@ -21,6 +21,8 @@
   .flk-grid { position: relative; overflow: clip; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
   .flk-layer { position: absolute; inset: 0 0 auto; transform-origin: 0 0; }
   .flk-pinching .flk-layer { will-change: transform, opacity; }
+  /* Zooming in on one picture: the others fade on its way to filling the screen. */
+  .flk-pinching :is(.flk-tile:not(.flk-chosen), .flk-date) { opacity: calc(1 - var(--flk-alone, 0) * .75); }
   .flk-grid .flk-tile { position: absolute; left: 0; top: 0; overflow: hidden; background: var(--_raised) center / cover; contain: strict; -webkit-touch-callout: none; touch-action: pan-y; }
   .flk-face { display: block; width: 100%; height: 100%; }
   img.flk-face, video.flk-face { object-fit: cover; }

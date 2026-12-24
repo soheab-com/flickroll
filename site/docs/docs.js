@@ -200,7 +200,7 @@ const examples = {
       next: ['Swipe to the next one', 'Go on with the arrow keys'],
       info: ['Swipe up for the details', 'Open the details with the button'],
       zoom: ['Double-tap to zoom in', 'Double-click to zoom in'],
-      close: ['Pull it down to put it back', 'Close it with Escape'],
+      close: ['Pull it down or pinch it smaller to put it back', 'Close it with Escape'],
     };
     const list = figure.querySelector('.moves');
     const score = figure.querySelector('.score');

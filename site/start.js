@@ -55,7 +55,10 @@ function paint(color) {
   const touch = matchMedia('(pointer: coarse)').matches;
   const tips = touch
     ? [
-        ['Pinch the grid', 'From a few big pictures to hundreds of small ones.'],
+        [
+          'Pinch the grid',
+          'From hundreds of small ones to a single picture, which opens. Pinch it smaller to go back.',
+        ],
         ['Hold a picture', 'Keep your finger down and slide to what you want to do.'],
         ['Swipe from anywhere', 'In an open picture: sideways, up for details, down to put it back.'],
         ['Search in a sentence', 'Try “favourites from last month” or “videos over 2 mb”.'],

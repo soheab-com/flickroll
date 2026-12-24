@@ -72,3 +72,19 @@ test('right-click offers the menu, for the whole selection when there is one', a
   await page.getByRole('menuitem', { name: 'Say 2' }).click();
   await expect(page).toHaveTitle('p2,p3');
 });
+
+test('Ctrl and the wheel zoom in until a picture opens, and out until it is back', async ({ page }) => {
+  await page.goto('/examples/');
+  await page.getByText('Album 2', { exact: true }).click();
+  await page.mouse.move(500, 400);
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 40 && !(await page.locator('.flk-viewer').count()); i++) await page.mouse.wheel(0, -30);
+  await expect(page.locator('.flk-viewer:not(.flk-moving)')).toBeVisible();
+  await page.waitForTimeout(700);
+  for (let i = 0; i < 40 && (await page.locator('.flk-viewer:not(.flk-moving)').count()); i++)
+    await page.mouse.wheel(0, 30);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 30);
+  await page.keyboard.up('Control');
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
+  await expect(page.locator('.flk-pinching, .flk-chosen, .flk-away')).toHaveCount(0);
+});

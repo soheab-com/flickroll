@@ -111,3 +111,23 @@ test('PDF: pages, text and finding', async ({ page }) => {
   await expect(page.locator('.flk-reader-count')).toHaveText('1 of 2');
   await expect(page.locator('.flk-reader-about')).toHaveText('Page 2 of 3');
 });
+
+test('pinching a file is not a tap', async ({ page }) => {
+  await open(page, 0);
+  const finger = await touch(page);
+  await finger.down([120, 400], [270, 400]);
+  await finger.move(
+    [
+      [120, 400],
+      [270, 400],
+    ],
+    [
+      [160, 400],
+      [230, 400],
+    ],
+  );
+  await finger.up();
+  await page.waitForTimeout(500);
+  await expect(page.locator('.flk-viewer')).toBeVisible();
+  await expect(page.locator('.flk-bare')).toHaveCount(0);
+});

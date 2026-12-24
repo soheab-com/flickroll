@@ -9,6 +9,8 @@ import type { GridOptions, Photo, Shape } from './types.js';
 
 const HOLD_MS = 420;
 const SLOP = 8;
+/** How far a picture has to have grown towards filling the grid before letting go opens it. */
+const ENOUGH = 0.4;
 
 const defaultSteps = {
   square: (width: number) => (width < 560 ? [2, 3, 5, 8] : width < 1000 ? [3, 4, 6, 9] : [4, 6, 9, 14]),
@@ -315,6 +317,10 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     /** The scale of the fingers at which `from` has its own size. */
     base: number;
     y: number;
+    /** Beyond the largest size there is only the picture itself: the scale at which it fills the grid. Otherwise 0. */
+    full: number;
+    /** Letting go now opens it. */
+    ready: boolean;
   }
   let pinch: Pinch | null = null;
   const settle = createSprings({ z: 0, y: 0 }, ({ z, y }) => paintPinch(Math.exp(z), y), {}, ['z']);
@@ -331,7 +337,9 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     const amount = p.to ? clamp(Math.log(scale) / Math.log(ratio(p)), 0, 1) : 0;
     const a = spot(p, p.from.layout);
     const b = p.to ? spot(p, p.to.layout) : a;
-    const x = mix(a.x, b.x, amount);
+    // On its way to being the only one, it goes to the middle and the others fade.
+    const alone = p.full && !p.to ? clamp(Math.log(scale) / Math.log(p.full), 0, 1) : 0;
+    const x = mix(mix(a.x, b.x, amount), width / 2 + (p.u - 0.5) * p.from.layout.boxes[p.index]!.w * scale, alone);
     const [top, bottom] = visible();
     const show = (target: Layer, at: { x: number; y: number }, size: number) => {
       const dy = y - at.y * size;
@@ -343,6 +351,8 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       show(p.to, b, scale / ratio(p));
       p.to.element.style.opacity = String(amount * amount * (3 - 2 * amount));
     }
+    p.from.element.style.setProperty('--flk-alone', String(alone));
+    p.from.tiles.get(p.index)?.classList.toggle('flk-chosen', alone > 0);
     p.y = y;
   }
 
@@ -363,6 +373,8 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       v: clamp((y - box.y) / box.h, 0, 1),
       base: 1,
       y,
+      full: 0,
+      ready: false,
     };
     root.classList.add('flk-pinching');
   }
@@ -386,6 +398,15 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       if (scale === 1 || next < 0 || next >= steps().length) {
         p.to?.element.remove();
         p.to = null;
+        if (next < 0 && options.onOpen && !selecting) {
+          const box = p.from.layout.boxes[p.index]!;
+          p.full = Math.max(1.5, Math.min(width / box.w, viewport() / box.h));
+          const ready = Math.log(scale) / Math.log(p.full) > ENOUGH;
+          if (ready !== p.ready) tick();
+          p.ready = ready;
+          return paintPinch(scale > p.full ? p.full + rubberBand(scale - p.full, p.full) * 0.5 : scale, y);
+        }
+        p.ready = false;
         const past = scale > 1 ? 1 + rubberBand(scale - 1, 1) * 0.5 : 1 - rubberBand(1 - scale, 1) * 0.5;
         paintPinch(past, y);
         return;
@@ -410,6 +431,10 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     const p = pinch;
     if (!p) return;
     const scale = fingers / p.base;
+    if (p.full && !p.to && scale > 1) {
+      const grown = Math.log(scale) / Math.log(p.full);
+      if (grown > 0.12 && grown + push * 0.25 > ENOUGH) return enter(p);
+    }
     const amount = p.to ? Math.log(scale) / Math.log(ratio(p)) : 0;
     const go = Boolean(p.to) && amount + push * 0.25 > 0.35;
     const target = go ? p.to! : p.from;
@@ -423,17 +448,56 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       if (go) step = p.toStep;
       layer = target;
       (go ? p.from : p.to)?.element.remove();
-      layer.element.style.transform = '';
-      layer.element.style.opacity = '';
-      root.style.height = `${layer.layout.height}px`;
-      scroller.scrollTop = scroll;
-      root.classList.remove('flk-pinching');
-      render();
+      restLayer(p, scroll);
     };
     settle.tune({ response: 0.3, dampingRatio: 1 });
     const shown = p.to ? scale : Number(/scale\(([\d.]+)\)/.exec(p.from.element.style.transform)?.[1] ?? 1);
     settle.set({ z: Math.log(shown), y: p.y });
     settle.to({ z: go ? Math.log(ratio(p)) : 0, y: end.y - (scroll - scroller.scrollTop) }, {}, () => finishPinch?.());
+  }
+  function restLayer(p: Pinch, scroll: number) {
+    layer.element.style.transform = '';
+    layer.element.style.opacity = '';
+    layer.element.style.removeProperty('--flk-alone');
+    layer.tiles.get(p.index)?.classList.remove('flk-chosen');
+    root.style.height = `${layer.layout.height}px`;
+    scroller.scrollTop = scroll;
+    root.classList.remove('flk-pinching');
+    render();
+  }
+
+  /** Where the picture that is being opened by a pinch is now, for the viewer to take over from. */
+  let entering: { index: number; rect: DOMRect } | null = null;
+  let entered = 0;
+  /** Zoomed in until there is one picture left: open it from where the fingers left it. */
+  function enter(p: Pinch) {
+    const { index } = p;
+    const tile = p.from.tiles.get(index);
+    const box = p.from.layout.boxes[index]!;
+    const y = spot(p, p.from.layout).y;
+    const scroll = Math.max(0, scroller.scrollTop + y - p.y);
+    const shown = Number(/scale\(([\d.]+)\)/.exec(p.from.element.style.transform)?.[1] ?? 1);
+    finishPinch = () => {
+      finishPinch = null;
+      clearTimeout(entered);
+      entered = 0;
+      pinch = null;
+      restLayer(p, scroll);
+      reveal(index);
+    };
+    current = index;
+    entering = { index, rect: tile?.getBoundingClientRect() ?? new DOMRect(0, 0, box.w, box.h) };
+    options.onOpen?.(index, items[index]!);
+    entering = null;
+    // Opening it may have taken the grid away, or given it other pictures.
+    if (signal.aborted || pinch !== p) return;
+    // The grid stays as it is under the viewer, and is back at its own size before it's seen again.
+    if (hidden === index) entered = window.setTimeout(settleNow, 480);
+    else {
+      settle.tune({ response: 0.3, dampingRatio: 1 });
+      settle.set({ z: Math.log(shown), y: p.y });
+      settle.to({ z: 0, y: y - (scroll - scroller.scrollTop) }, {}, () => finishPinch?.());
+    }
   }
   let finishPinch: (() => void) | null = null;
   function settleNow() {
@@ -444,6 +508,8 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   function cancelPinch() {
     settle.stop();
     finishPinch = null;
+    clearTimeout(entered);
+    entered = 0;
     if (!pinch) return;
     pinch.to?.element.remove();
     pinch = null;
@@ -495,7 +561,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     if (!opened || event.touches.length > 1) return;
     opened = 0;
     touching?.abort();
-    const towards = pinch?.to ? Math.sign(Math.log(ratio(pinch))) : 0;
+    const towards = pinch?.to ? Math.sign(Math.log(ratio(pinch))) : pinch?.full ? 1 : 0;
     endPinch(last.scale, last.speed * towards);
   }
   // Safari zooms the page on a pinch unless its own event is stopped.
@@ -804,6 +870,8 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   // Keyboard ---------------------------------------------------------------------------------------------------------
 
   function reveal(index: number) {
+    if (entering) return;
+    if (entered) settleNow();
     const box = layer.layout.boxes[index];
     if (!box) return;
     const top = root.getBoundingClientRect().top - viewportTop() + box.y;
@@ -946,6 +1014,8 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       change(new Set(ids));
     },
     rectOf(index) {
+      if (entering?.index === index) return entering.rect;
+      if (entered) settleNow();
       const box = layer.layout.boxes[index];
       if (!box) return null;
       const frame = root.getBoundingClientRect();

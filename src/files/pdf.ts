@@ -3,6 +3,7 @@ import { make } from '../dom.js';
 import { clamp } from '../spring.js';
 import type { DocumentView, Look } from '../types.js';
 import { createBar, signs } from './bar.js';
+import { pinchable } from './pinch.js';
 
 export interface PdfFileOptions {
   url: string;
@@ -48,6 +49,7 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
     let pages: Page[] = [];
     let zoom = 1;
     let gone = false;
+    const away = new AbortController();
     let watcher: IntersectionObserver | null = null;
 
     const room = () => element.clientWidth - 20;
@@ -251,55 +253,35 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
       }
     });
     // While two fingers are down the pages only stretch. They're drawn sharp again when the fingers lift.
-    let spread = 0;
     let pinch = 1;
-    const apart = ({ touches: [a, b] }: TouchEvent) => Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY);
-    element.addEventListener(
-      'touchstart',
-      (event) => {
-        if (event.touches.length !== 2) return;
-        spread = apart(event);
-        const [a, b] = [event.touches[0]!, event.touches[1]!];
-        const frame = paper.getBoundingClientRect();
-        paper.style.transformOrigin = `${(a.clientX + b.clientX) / 2 - frame.left}px ${(a.clientY + b.clientY) / 2 - frame.top}px`;
+    pinchable(
+      element,
+      {
+        get size() {
+          return zoom;
+        },
+        start({ x, y }) {
+          const frame = paper.getBoundingClientRect();
+          paper.style.transformOrigin = `${x - frame.left}px ${y - frame.top}px`;
+        },
+        to(size) {
+          pinch = Math.min(size, 5) / zoom;
+          paper.style.transform = pinch === 1 ? '' : `scale(${pinch})`;
+        },
+        end() {
+          paper.style.transform = '';
+          resize(zoom * pinch);
+          pinch = 1;
+        },
       },
-      { passive: true },
-    );
-    element.addEventListener(
-      'touchmove',
-      (event) => {
-        if (event.touches.length !== 2 || !spread) return;
-        event.preventDefault();
-        pinch = clamp(apart(event) / spread, 0.5 / zoom, 5 / zoom);
-        paper.style.transform = `scale(${pinch})`;
-      },
-      { passive: false },
-    );
-    element.addEventListener(
-      'touchend',
-      (event) => {
-        if (!spread || event.touches.length > 1) return;
-        spread = 0;
-        paper.style.transform = '';
-        resize(zoom * pinch);
-        pinch = 1;
-      },
-      { passive: true },
-    );
-    element.addEventListener(
-      'wheel',
-      (event) => {
-        if (!event.ctrlKey) return;
-        event.preventDefault();
-        resize(zoom * Math.exp(-event.deltaY / 260));
-      },
-      { passive: false },
+      (scale, at) => view.squeeze?.(scale, at),
+      away.signal,
     );
     const sized = new ResizeObserver(() => pages.length && measure());
     sized.observe(element);
 
     let asked = false;
-    return {
+    const view: DocumentView = {
       element,
       controls: bar.element,
       show() {
@@ -316,6 +298,7 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
       },
       destroy() {
         gone = true;
+        away.abort();
         watcher?.disconnect();
         sized.disconnect();
         for (const page of pages) page.task?.cancel();
@@ -326,5 +309,6 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
         }
       },
     };
+    return view;
   };
 }

@@ -3,6 +3,7 @@ import { clamp } from '../spring.js';
 import type { DocumentView, Look } from '../types.js';
 import { createBar, signs } from './bar.js';
 import { decode, type Kind, languageName, languageOf, layoutJson, readTable, type Token, tokens } from './highlight.js';
+import { pinchable } from './pinch.js';
 
 export interface TextFileOptions {
   url: string;
@@ -21,9 +22,10 @@ const PLAIN = 1_500_000;
 /** Lines longer than this are cut on screen. Copying still gives all of it. */
 const LONG = 20_000;
 const SIZES = [11, 12, 13, 14, 16, 18, 21, 25];
+const USUAL = 2;
 
 /** Choices that hold for every file, for as long as the page is open. */
-const taste = { size: 2, wrap: true, numbers: true };
+const taste = { size: USUAL, wrap: true, numbers: true };
 
 const supported = () => typeof Highlight !== 'undefined' && 'highlights' in CSS;
 
@@ -341,27 +343,25 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
       }
     });
     // Two fingers change the size of the letters.
-    let spread = 0;
-    const apart = ({ touches: [a, b] }: TouchEvent) => Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY);
-    element.addEventListener(
-      'touchstart',
-      (event) => {
-        if (event.touches.length === 2) spread = apart(event);
+    pinchable(
+      element,
+      {
+        get size() {
+          return SIZES[taste.size]! / SIZES[USUAL]!;
+        },
+        to(size) {
+          // Past the middle between two sizes, so it doesn't go back and forth between them.
+          const wanted = size * SIZES[USUAL]!;
+          const beyond = (step: 1 | -1) => {
+            const [now, next] = [SIZES[taste.size]!, SIZES[taste.size + step]];
+            return next !== undefined && Math.log(wanted / now) / Math.log(next / now) > 0.6;
+          };
+          while (beyond(1)) resize(1);
+          while (beyond(-1)) resize(-1);
+        },
       },
-      { passive: true },
-    );
-    element.addEventListener(
-      'touchmove',
-      (event) => {
-        if (event.touches.length !== 2) return;
-        event.preventDefault();
-        const now = apart(event);
-        if (now / spread > 1.18 || now / spread < 0.85) {
-          resize(now > spread ? 1 : -1);
-          spread = now;
-        }
-      },
-      { passive: false },
+      (scale, at) => view.squeeze?.(scale, at),
+      aborter.signal,
     );
 
     // Reading ----------------------------------------------------------------------------------------------------------
@@ -414,7 +414,7 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
       });
     };
     restyle();
-    return {
+    const view: DocumentView = {
       element,
       controls: bar.element,
       show() {
@@ -432,5 +432,6 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
         }
       },
     };
+    return view;
   };
 }

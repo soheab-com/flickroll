@@ -47,6 +47,11 @@ export interface DocumentView {
   readonly controls?: HTMLElement;
   /** It's the one on screen now. */
   show?(): void;
+  /**
+   * The viewer sets this. Call it while two fingers make the file smaller than its usual size, with how much smaller
+   * (0 to 1) and where they are, and with null when they lift. It then shrinks back into the grid, as a picture does.
+   */
+  squeeze?: (scale: number | null, at?: { x: number; y: number }) => void;
   destroy(): void;
 }
 

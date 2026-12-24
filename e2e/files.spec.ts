@@ -112,22 +112,98 @@ test('PDF: pages, text and finding', async ({ page }) => {
   await expect(page.locator('.flk-reader-about')).toHaveText('Page 2 of 3');
 });
 
-test('pinching a file is not a tap', async ({ page }) => {
+const pair = (apart: number) =>
+  [
+    [195 - apart / 2, 400],
+    [195 + apart / 2, 400],
+  ] as const;
+const scale = (page: Page) =>
+  page.locator('.flk-slide.flk-current').evaluate((slide) => new DOMMatrix(getComputedStyle(slide).transform).a);
+
+test('pinching a text file changes its letters, and smaller than usual it goes back to the grid', async ({ page }) => {
   await open(page, 0);
   const finger = await touch(page);
-  await finger.down([120, 400], [270, 400]);
-  await finger.move(
-    [
-      [120, 400],
-      [270, 400],
-    ],
-    [
-      [160, 400],
-      [230, 400],
-    ],
-  );
+  const letters = () =>
+    doc(page).evaluate((element) => getComputedStyle(element).getPropertyValue('--flk-size').trim());
+  const pinch = async (from: number, to: number) => {
+    await finger.down(...pair(from));
+    await finger.move(pair(from), pair(to), 12, 16);
+  };
+  expect(await letters()).toBe('13px');
+  await pinch(100, 170);
   await finger.up();
   await page.waitForTimeout(500);
-  await expect(page.locator('.flk-viewer')).toBeVisible();
+  expect(await letters()).toBe('21px');
+  expect(await scale(page)).toBe(1);
+  // It isn't a tap either.
   await expect(page.locator('.flk-bare')).toHaveCount(0);
+
+  // Back to its usual size first. The file itself stays where it is.
+  await pinch(200, 130);
+  expect(await letters()).toBe('14px');
+  expect(await scale(page)).toBe(1);
+  await finger.up();
+  await page.waitForTimeout(300);
+
+  // A little further springs back, with the letters as they were.
+  await pinch(200, 165);
+  expect(await letters()).toBe('13px');
+  expect(await scale(page)).toBeLessThan(0.95);
+  await page.waitForTimeout(150);
+  await finger.up();
+  await page.waitForTimeout(600);
+  expect(await scale(page)).toBe(1);
+  await expect(page.locator('.flk-viewer')).not.toHaveClass(/flk-moving/);
+
+  await pinch(220, 110);
+  expect(await letters()).toBe('13px');
+  await finger.up();
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
+  await expect(page.locator('.flk-away')).toHaveCount(0);
+});
+
+test('a PDF goes back to the grid in the same way', async ({ page }) => {
+  await open(page, 9);
+  await expect(doc(page).locator('canvas').first()).toBeVisible();
+  const finger = await touch(page);
+  const width = () =>
+    doc(page)
+      .locator('canvas')
+      .first()
+      .evaluate((canvas) => canvas.getBoundingClientRect().width);
+  const usual = await width();
+  await finger.down(...pair(100));
+  await finger.move(pair(100), pair(160), 12, 16);
+  await finger.up();
+  await expect.poll(width).toBeGreaterThan(usual * 1.4);
+  expect(await scale(page)).toBe(1);
+  await finger.down(...pair(260));
+  await finger.move(pair(260), pair(100), 16, 16);
+  expect(await scale(page)).toBeLessThan(0.75);
+  await finger.up();
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
+});
+
+test('a file opens by zooming in on it, and Ctrl and the wheel zoom out of it', async ({ page }) => {
+  await page.goto('/examples/?files');
+  await page.getByText('Album 2', { exact: true }).tap();
+  const tile = (await page.locator('.flk-tile[data-index="0"]').boundingBox())!;
+  const [x, y] = [tile.x + tile.width / 2, tile.y + tile.height / 2];
+  const finger = await touch(page);
+  const at = (apart: number) =>
+    [
+      [x - apart / 2, y],
+      [x + apart / 2, y],
+    ] as const;
+  await finger.down(...at(40));
+  await finger.move(at(40), at(125), 16, 16);
+  await finger.up();
+  await expect(page.locator('.flk-viewer:not(.flk-moving)')).toBeVisible();
+  await expect(doc(page).locator('.flk-line').first()).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.mouse.move(195, 400);
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 40);
+  await page.keyboard.up('Control');
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
 });

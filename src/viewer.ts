@@ -222,6 +222,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const element = make('div', 'flk-slide');
     if (item.document) {
       const view = item.document(options.look ?? 'glass');
+      view.squeeze = squeeze;
       element.classList.add('flk-reading');
       element.append(view.element);
       return { element, player: null, document: view };
@@ -605,6 +606,49 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   }
   /** How much of the background there still is for a picture zoomed out to `s`. */
   const seen = (s: number) => 1 - clamp((1 - s) / 0.55, 0, 0.9);
+  /** Give the picture the size `s`, with what was under the fingers at `from` still under them. */
+  function stretch(v: ReturnType<typeof grab>, from: Point, now: Point, s: number) {
+    const r = rect();
+    const ox = from.x - r.x - r.w / 2;
+    const oy = from.y - r.y - r.h / 2;
+    const k = s / v.s;
+    move.set({
+      ...v,
+      s,
+      x: ox + now.x - from.x - (ox - v.x) * k,
+      y: oy + now.y - from.y - (oy - v.y) * k,
+      o: seen(s),
+    });
+    root.classList.toggle('flk-moving', s < 0.97);
+  }
+  /** Whether letting go of something this small, at this speed, puts it back in the grid. */
+  const leaves = (s: number, sizes: ReturnType<typeof createTracker>) =>
+    s < 1 && s + (sizes.speed().x / 1000) * 0.12 < LEAVE;
+  /** The fingers that make a file smaller than it usually is. */
+  let squeezing: { v: ReturnType<typeof grab>; from: Point; sizes: ReturnType<typeof createTracker> } | null = null;
+  function squeeze(scale: number | null, at?: Point) {
+    if (closing) return;
+    if (scale !== null && at) {
+      if (!squeezing) {
+        settle();
+        clearTimeout(holding);
+        fingers.clear();
+        g = null;
+        swallow = true;
+        squeezing = { v: { ...grab(), ...home }, from: at, sizes: createTracker() };
+      }
+      const s = soften(scale, 0.3, 1, 0.3);
+      if (s < LEAVE !== move.now.s < LEAVE) tick();
+      squeezing.sizes.add(s * 1000, 0);
+      return stretch(squeezing.v, squeezing.from, at, s);
+    }
+    if (!squeezing) return;
+    const { sizes } = squeezing;
+    squeezing = null;
+    if (leaves(move.now.s, sizes)) return close();
+    root.classList.remove('flk-moving');
+    move.to(home);
+  }
   const reach = (s: number) => ({ x: Math.max(0, (rect().w * s - W) / 2), y: Math.max(0, (rect().h * s - H) / 2) });
   function begin(target: Element, moved = false) {
     const v = grab();
@@ -663,6 +707,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     (event) => {
       if (event.pointerId === sliding) return void aimMenu(event.clientX, event.clientY, feel.tick);
       if (!fingers.has(event.pointerId) || !g) return;
+      // A file does its own pinching.
+      if (several && items[at]!.document) return;
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const c = centre();
       let dx = c.x - g.x;
@@ -690,19 +736,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         const raw = (v.s * spread()) / g.spread;
         // Smaller than the screen it stays in the fingers, on its way back to the grid.
         const s = raw > MAX_ZOOM ? MAX_ZOOM + rubberBand(raw - MAX_ZOOM, MAX_ZOOM) : soften(raw, 0.3, MAX_ZOOM, 0.3);
-        const r = rect();
-        const ox = g.x - r.x - r.w / 2;
-        const oy = g.y - r.y - r.h / 2;
-        const k = s / v.s;
-        move.set({
-          ...v,
-          s,
-          x: ox + dx - (ox - v.x) * k,
-          y: oy + dy - (oy - v.y) * k,
-          o: seen(s),
-        });
+        stretch(v, g, c, s);
         g.sizes.add(s * 1000, 0);
-        root.classList.toggle('flk-moving', s < 0.97);
         // The end of the zoom, or small enough to go back.
         turn(raw > MAX_ZOOM || s < LEAVE);
       } else if (g.axis === 'pan') {
@@ -804,7 +839,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       root.classList.toggle('flk-informed', open);
       move.to({ ...home, i: open ? 1 : 0 }, { i: -speed.y / panelHeight });
     } else {
-      if (v.s < 1 && v.s + (sizes.speed().x / 1000) * 0.12 < LEAVE) {
+      if (leaves(v.s, sizes)) {
         flick();
         return close({ x: speed.x, y: speed.y });
       }

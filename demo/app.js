@@ -1,0 +1,1125 @@
+import {
+  confirmFrom,
+  edgeColor,
+  icons,
+  keepPlace,
+  listenForTaps,
+  matchesQuery,
+  mountBackGesture,
+  mountGrid,
+  mountHeader,
+  openMenu,
+  openViewer,
+  pageColor,
+  readQuery,
+  recallPlace,
+  setThemeColor,
+  snapshot,
+  tick,
+} from '../src/index.js';
+import { add, addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, store } from './data.js';
+import { change, isDark, look, onLook, palettes, schemeVars, spring, usePhoto } from './look.js';
+import { pages } from './pages.js';
+import { startPage } from './start.js';
+import { el, esc, fitTitle, icon, toast, wide } from './ui.js';
+import { mountLiquidGlassNavbar } from './vendor/navbar/index.js';
+import { mountLiquidGlassSheet } from './vendor/sheet/index.js';
+
+const page = document.getElementById('page');
+const state = {
+  unlocked: sessionStorage.getItem('flickroll-demo:unlocked') === '1',
+  grid: null,
+  viewer: null,
+  bar: null,
+  stack: [],
+  routed: null,
+};
+const placeName = () => `flickroll-demo:place${location.hash}`;
+const theme = () => {
+  const s = spring();
+  return {
+    look: look.look,
+    gap: look.look === 'material' ? 4 : 2,
+    spring: { response: s.response, dampingRatio: s.damping },
+  };
+};
+const long = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const titles = new Set();
+const retitle = () => {
+  for (const t of titles) t.isConnected ? fitTitle(t, t.dataset.text) : titles.delete(t);
+};
+function title(text) {
+  const t = el('<h1 class="title"><span></span></h1>');
+  t.dataset.text = t.firstChild.textContent = text;
+  titles.add(t);
+  return t;
+}
+
+// Safari paints its bars in the colour of the page itself. On an album that is the top of the cover, so the picture
+// seems to go on behind the clock. The page on top of it keeps its own background.
+let cover = null;
+function paintPage() {
+  const color = cover && look.edges !== 'plain' ? cover : '';
+  for (const e of [document.documentElement, document.body]) e.style.backgroundColor = color;
+  if (color) setThemeColor(color);
+  else if (!state.header) setThemeColor(pageColor());
+}
+listenForTaps();
+document.addEventListener('click', (e) => {
+  if (
+    e.target.closest(
+      '.pill, .main, .second, .seg button, .swatches button, .looks button, .stars button, .dock button, .side-link, .card, .start-pick button, .start-roll button, .row:is(button, a)',
+    )
+  )
+    tick();
+});
+
+const address = (f) => new URL(f.video ?? f.gif ?? f.url ?? f.src, location.href).href;
+async function copy(text, said) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(said);
+  } catch {
+    toast('This browser did not allow copying');
+  }
+}
+const copyLinks = (list) =>
+  copy(list.map(address).join('\n'), list.length === 1 ? 'Link copied' : `${list.length} links copied`);
+/** One after the other: browsers drop downloads that start at the same moment. */
+async function download(list) {
+  for (const f of list) {
+    const a = document.createElement('a');
+    a.href = address(f);
+    a.download =
+      f.name.replace(/\.\w+$/, '') +
+      (address(f).startsWith('blob:') ? (f.name.match(/\.\w+$/)?.[0] ?? '') : (address(f).match(/\.\w+$/)?.[0] ?? ''));
+    a.click();
+    await new Promise((done) => setTimeout(done, 300));
+  }
+}
+
+// Sheets
+const sheets = new Set();
+function sheet(label, content, detents = ['fit']) {
+  const material = look.look === 'material';
+  const made = mountLiquidGlassSheet({
+    onClose: () => {
+      sheets.delete(made);
+      setTimeout(() => made.destroy(), 0);
+    },
+    label,
+    content,
+    detents,
+    stops: 'detents',
+    wide: { from: 900, layout: 'card', width: '460px' },
+    glass: {
+      theme: isDark() ? 'dark' : 'light',
+      transparency: material ? 0 : Math.round(38 - look.clarity * 0.34),
+      background: material ? 'var(--m-surface-container-low)' : undefined,
+      rim: !material,
+      blur: material ? 0 : 24,
+    },
+    springs: material ? { open: { response: 0.32, dampingRatio: 0.8 } } : undefined,
+  });
+  sheets.add(made);
+  return made;
+}
+function facts(f, manage) {
+  const rows = [
+    ['Name', f.name],
+    ['Date', long(f.date)],
+    !f.paper && ['Dimensions', `${f.w} × ${f.h}`],
+    ['Size', f.size],
+    manage && ['Views', f.views.toLocaleString('en-GB')],
+    manage && ['Album', f.album ?? 'None'],
+    manage && ['Who can open it', f.lock ?? 'Anyone with the link'],
+  ].filter(Boolean);
+  const stars = manage
+    ? `<div class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}" aria-pressed="${f.stars >= n}" aria-label="${n} star${n > 1 ? 's' : ''}">${icons.star}</button>`).join('')}</div>`
+    : '';
+  const box = el(
+    `<div class="pane"><h2>Details</h2>${stars}<dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><button class="second" type="button">${icon('link')}Copy link</button></div>`,
+  );
+  box.querySelector('.second').onclick = () => copyLinks([f]);
+  // The star that is already the last one takes the rating away again.
+  box.querySelector('.stars')?.addEventListener('click', (e) => {
+    const n = +e.target.closest('button')?.dataset.n;
+    if (!n) return;
+    mark(f, { stars: f.stars === n ? 0 : n });
+    for (const b of box.querySelectorAll('.stars button')) b.setAttribute('aria-pressed', f.stars >= +b.dataset.n);
+    state.changed?.();
+  });
+  return box;
+}
+function lockSheet(files, done) {
+  const n = files.length,
+    what = n === 1 ? esc(files[0].name) : `${n} files`;
+  const box =
+    el(`<div class="pane"><h2>Lock ${what}</h2><p>Only people who pass can open ${n === 1 ? 'it' : 'them'}, also through direct links.</p>
+    <div class="seg" role="group" aria-label="How rules combine"><button type="button" aria-pressed="true">Any rule is enough</button><button type="button" aria-pressed="false">All are needed</button></div>
+    <div class="list">${[
+      ['key-round', 'Password', 'One password for everyone', true],
+      ['users', 'Discord people', 'Three people chosen', false],
+      ['server', 'Discord server', 'Members of one server', false],
+      ['shield', 'My devices only', 'Through the tailnet', false],
+    ]
+      .map(
+        ([i, t, d, on]) =>
+          `<label class="row">${icon(i)}<span class="grow">${t}<small>${d}</small></span><input class="switch" type="checkbox" switch role="switch" data-rule="${t}" ${on ? 'checked' : ''}></label>`,
+      )
+      .join('')}</div>
+    <input class="field" type="password" placeholder="New password" aria-label="New password" autocomplete="new-password" style="background:light-dark(rgb(255 255 255/.6),rgb(255 255 255/.1))">
+    <button class="main" type="button">Lock ${n === 1 ? 'file' : what}</button></div>`);
+  const s = sheet('Lock', box),
+    pass = box.querySelector('[type=password]');
+  box.querySelector('.seg').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (b) for (const c of b.parentNode.children) c.setAttribute('aria-pressed', c === b);
+  };
+  box.querySelector('.list').onchange = () => {
+    pass.hidden = !box.querySelector('.switch').checked;
+    s.update();
+  };
+  box.querySelector('.main').onclick = async () => {
+    const rules = [...box.querySelectorAll('[data-rule]:checked')].map((rule) => rule.dataset.rule);
+    if (!rules.length) return toast('Turn on at least one rule');
+    await s.close();
+    const before = files.map((f) => f.lock);
+    for (const f of files) mark(f, { lock: rules.join(' or ') });
+    log('lock', `${n === 1 ? files[0].name : `${n} files`} ${n === 1 ? 'was' : 'were'} locked`);
+    toast(n === 1 ? 'File locked' : `${n} files locked`, () => {
+      files.forEach((f, i) => {
+        mark(f, { lock: before[i] });
+      });
+      state.changed?.();
+    });
+    done?.();
+    state.changed?.();
+  };
+}
+function albumSheet(files, done) {
+  const box =
+    el(`<div class="pane"><h2>Add to album</h2><div class="list">${albums.map((a) => `<button class="row" type="button" data-slug="${a.slug}"><img src="${a.cover.small}" alt="" width="40" height="40" style="border-radius:9px;object-fit:cover;background:${a.cover.c}"><span class="grow"><span></span><small>${a.files.length} files</small></span></button>`).join('')}</div>
+    <form class="inline"><input class="field" placeholder="New album" aria-label="Name of a new album" maxlength="40" required enterkeyhint="done"><button class="main">Make</button></form></div>`);
+  // Names people type go in as text.
+  for (const row of box.querySelectorAll('[data-slug]'))
+    row.querySelector('.grow > span').textContent = albums.find((a) => a.slug === row.dataset.slug).title;
+  const s = sheet('Add to album', box);
+  const put = async (album) => {
+    await s.close();
+    const before = files.map((f) => f.album);
+    for (const f of files) mark(f, { album: album.title });
+    log('folder', `${files.length === 1 ? files[0].name : `${files.length} files`} went into ${album.title}`);
+    toast(`Added to ${album.title}`, () => {
+      files.forEach((f, i) => {
+        mark(f, { album: before[i] });
+      });
+      state.changed?.();
+    });
+    done?.();
+    state.changed?.();
+  };
+  box.querySelector('.list').onclick = (e) => {
+    const row = e.target.closest('.row');
+    if (row) void put(albums.find((a) => a.slug === row.dataset.slug));
+  };
+  box.querySelector('form').onsubmit = (e) => {
+    e.preventDefault();
+    const name = box.querySelector('.field').value.trim();
+    if (name) void put(albums.find((a) => a.title === name) ?? addAlbum(name));
+  };
+}
+function lookSheet() {
+  const draw = () => {
+    const m = look.look === 'material',
+      names = palettes[look.look],
+      current = look[look.look];
+    const seg = (key, options) =>
+      `<div class="seg" role="group">${options.map(([v, l]) => `<button type="button" data-set="${key}:${v}" aria-pressed="${look[key] === v}">${l}</button>`).join('')}</div>`;
+    return el(`<div class="pane"><h2>Appearance</h2>
+      <div class="looks"><button type="button" data-set="look:glass" aria-pressed="${!m}"><div class="mini g"></div>Liquid Glass</button><button type="button" data-set="look:material" aria-pressed="${m}"><div class="mini m"></div>Material Expressive</button></div>
+      ${seg('mode', [
+        ['light', 'Light'],
+        ['dark', 'Dark'],
+        ['system', 'Automatic'],
+      ])}
+      <div class="opt"><b>Colour</b><div class="swatches">${Object.entries(names)
+        .map(
+          ([k, v]) =>
+            `<button type="button" class="${k === 'photos' ? 'photo' : ''}" data-set="${look.look}:${k}" aria-pressed="${k === current}" aria-label="${k === 'photos' ? v : k}" style="--a:${Array.isArray(v) ? v[isDark() ? 1 : 0] : v}"></button>`,
+        )
+        .join('')}</div></div>
+      ${
+        m
+          ? `<div class="opt"><b>Palette style</b>${seg('variant', [
+              ['tonal', 'Soft'],
+              ['vibrant', 'Vibrant'],
+              ['expressive', 'Expressive'],
+            ])}</div><div class="opt"><b>Letter roundness</b><input type="range" min="0" max="100" value="${look.round}" data-range="round" aria-label="Letter roundness"></div><div class="list"><label class="row"><span class="grow">Shaped album covers<small>Cookies, clovers and suns</small></span><input class="switch" type="checkbox" switch role="switch" ${look.shapes ? 'checked' : ''} data-check="shapes"></label></div>`
+          : `<div class="opt"><b>Glass</b><input type="range" min="0" max="100" value="${look.clarity}" data-range="clarity" aria-label="Glass tint"><div class="ends"><span>Clear</span><span>Tinted</span></div></div>`
+      }
+      <div class="opt"><b>Status bar while scrolling</b>${seg('edges', [
+        ['blur', 'Blur'],
+        ['color', 'Colour'],
+        ['plain', 'Plain'],
+      ])}</div>
+      <div class="list"><label class="row"><span class="grow">Haptics<small>A small tick when you tap something</small></span><input class="switch" type="checkbox" switch role="switch" ${look.haptics ? 'checked' : ''} data-check="haptics"></label></div>
+      <div class="opt"><b>Movement</b>${seg('motion', [
+        ['lively', m ? 'Bouncy' : 'Smooth'],
+        ['calm', m ? 'Calm' : 'Quick'],
+      ])}</div></div>`);
+  };
+  let box = draw();
+  const s = sheet('Appearance', () => box, wide() ? ['fit'] : ['medium', 'large']);
+  function set(next, redraw) {
+    change(next);
+    if (redraw) {
+      box = draw();
+      wire();
+      s.update();
+    }
+    const m = look.look === 'material';
+    s.setOptions({
+      glass: {
+        theme: isDark() ? 'dark' : 'light',
+        transparency: m ? 0 : Math.round(38 - look.clarity * 0.34),
+        background: m ? 'var(--m-surface-container-low)' : 'light-dark(#f6f6f8, #232327)',
+        rim: !m,
+        blur: m ? 0 : 24,
+      },
+    });
+  }
+  function wire() {
+    box.onclick = (e) => {
+      const b = e.target.closest('[data-set]');
+      if (b) {
+        const [k, v] = b.dataset.set.split(':');
+        set({ [k]: v }, true);
+      }
+    };
+    box.oninput = (e) => {
+      const r = e.target;
+      if (r.dataset.range) set({ [r.dataset.range]: +r.value });
+      if (r.dataset.check) set({ [r.dataset.check]: r.checked });
+    };
+  }
+  wire();
+}
+function share(what, name = what?.name) {
+  const list = [what].flat().filter(Boolean),
+    links = list.length ? list.map(address).join('\n') : location.href;
+  const called = name ?? (list.length === 1 ? list[0].name : `${list.length} files`);
+  const box = el(
+    `<div class="pane"><h2>Share</h2><div class="list"><button class="row" type="button" data-do="copy">${icon('link')}<span class="grow">Copy link<small>Opens for anyone who passes the lock</small></span></button><button class="row" type="button" data-do="private">${icon('key-round')}<span class="grow">Private link<small>Skips the lock. Ends after a week or 10 visits</small></span></button>${navigator.share ? `<button class="row" type="button" data-do="send">${icon('share')}<span class="grow">Send with…<small>The share menu of your device</small></span></button>` : ''}</div></div>`,
+  );
+  const s = sheet('Share', box);
+  box.querySelector('.list').onclick = async (e) => {
+    const act = e.target.closest('.row')?.dataset.do;
+    if (act === 'send') return void navigator.share({ title: called, url: links.split('\n')[0] }).catch(() => {});
+    if (act === 'copy') await copy(links, 'Link copied');
+    if (act === 'private') {
+      store.links.unshift({ id: crypto.randomUUID(), what: called, ends: Date.now() + 7 * 864e5, opens: 0, most: 10 });
+      save();
+      log('link', `A private link to ${called} was made`);
+      await copy(links, 'Private link copied. It is under Share links');
+    }
+    if (act) await s.close();
+  };
+}
+
+// The bottom bar of the manager, in each look's own form
+const tabs = [
+  ['library', 'images', 'Library', '#/manage'],
+  ['collections', 'folder', 'Collections', '#/manage/collections'],
+  ['search', 'search', 'Search', null],
+];
+const bulk = [
+  ['share', 'share', 'Share'],
+  ['fav', 'heart', 'Like'],
+  ['album', 'folder', 'Album'],
+  ['lock', 'lock', 'Lock'],
+  ['delete', 'trash-2', 'Delete'],
+];
+function bottomBar(current, on) {
+  const host = el('<div class="nav-host"></div>');
+  let picked = 0,
+    bar = null,
+    act = () => {};
+  const own = { 'trash-2': icons.bin, heart: icons.heart };
+  const glyph = (n) =>
+    own[n]
+      ? own[n].replace('<svg ', '<svg data-navbar-icon ')
+      : icon(n).replace('<svg class="i"', '<svg data-navbar-icon');
+  function draw() {
+    bar?.destroy();
+    bar = null;
+    if (look.look === 'glass') {
+      host.innerHTML = `<nav aria-label="Main"><div data-navbar-section>${tabs
+        .slice(0, 2)
+        .map(
+          ([k, i, l]) =>
+            `<button type="button" data-k="${k}" ${k === current ? 'aria-current="page"' : ''}>${glyph(i)}<span data-navbar-label>${l}</span></button>`,
+        )
+        .join(
+          '',
+        )}</div><div data-navbar-section><button type="button" data-navbar-action data-k="search" aria-label="Search">${glyph('search')}</button></div></nav>`;
+      bar = mountLiquidGlassNavbar(host.firstChild, {
+        position: 'bottom',
+        onSelect: (b) => {
+          tick();
+          on(b.dataset.k);
+        },
+        onAction: (b) => {
+          tick();
+          if (b.dataset.k) on(b.dataset.k);
+          else act(b.dataset.act, b);
+        },
+        transparency: undefined,
+        glass: { style: look.clarity < 25 ? 'clear' : look.clarity > 70 ? 'tinted' : 'regular' },
+        colors: { selected: 'var(--accent)' },
+        animations: { tap: true },
+        contrast: false,
+      });
+    } else
+      host.innerHTML = `<div class="dock"><div class="set" role="toolbar"></div><button class="fab" type="button" aria-label="Upload">${icon('plus')}</button></div>`;
+    paint(true);
+  }
+  function paint(fresh) {
+    host.classList.toggle('busy', picked > 0);
+    if (look.look === 'glass') {
+      if (picked && !bar.contextActive)
+        bar.showContextActions(
+          bulk.map(([k, i, l]) =>
+            el(
+              `<button type="button" data-navbar-action data-act="${k}">${glyph(i)}<span data-navbar-label>${l}</span></button>`,
+            ),
+          ),
+          { label: 'Selected files' },
+        );
+      if (!picked && bar.contextActive) bar.hideContextActions();
+    } else {
+      const set = host.querySelector('.set'),
+        mode = picked ? 'bulk' : 'tabs';
+      if (fresh || set.dataset.mode !== mode) {
+        set.dataset.mode = mode;
+        set.innerHTML = picked
+          ? bulk
+              .map(
+                ([k, i, l]) =>
+                  `<button type="button" data-act="${k}" aria-label="${l}">${own[i] ? own[i].replace('<svg ', '<svg class="i" ') : icon(i)}</button>`,
+              )
+              .join('')
+          : tabs
+              .map(
+                ([k, i, l]) =>
+                  `<button type="button" data-k="${k}" ${k === current ? 'aria-current="page"' : ''} aria-label="${l}">${icon(i)}<span><i>${l}</i></span></button>`,
+              )
+              .join('');
+        host.querySelector('.fab').hidden = !!picked;
+      }
+    }
+  }
+  host.addEventListener('click', (e) => {
+    if (look.look === 'glass') return;
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.classList.contains('fab')) upload();
+    else if (b.dataset.act) act(b.dataset.act, b);
+    else on(b.dataset.k);
+  });
+  draw();
+  onLook(() => {
+    if (host.isConnected && host.dataset.drawn !== look.look + look.clarity) {
+      host.dataset.drawn = look.look + look.clarity;
+      draw();
+    }
+  });
+  host.dataset.drawn = look.look + look.clarity;
+  return {
+    host,
+    pick(n, f) {
+      picked = n;
+      act = f;
+      paint();
+    },
+    destroy() {
+      bar?.destroy();
+      host.remove();
+    },
+  };
+}
+const upload = () => {
+  const i = el('<input type="file" accept="image/*" multiple>');
+  i.onchange = async () => {
+    const done = (await Promise.allSettled([...i.files].map(add))).filter(
+      ({ status }) => status === 'fulfilled',
+    ).length;
+    if (!done) return toast('Those are not pictures this browser can show');
+    log('upload', `${done === 1 ? 'A picture was' : `${done} pictures were`} added`);
+    toast(
+      `${done === 1 ? 'Added' : `${done} added`}. ${done === 1 ? 'It stays' : 'They stay'} in this browser until you reload`,
+    );
+    if (state.changed) state.changed();
+    else location.hash = '#/manage';
+  };
+  i.click();
+};
+
+export const amount = (list) => {
+  const mb = list.reduce((sum, f) => sum + bytes(f), 0) / 1024 ** 2;
+  return mb > 1000 ? `${(mb / 1024).toFixed(1)} GB` : mb < 1 ? `${Math.ceil(mb * 1024)} KB` : `${Math.round(mb)} MB`;
+};
+function sidebar(current) {
+  const link = (href, i, l, n, k) =>
+    `<a class="side-link" href="${href}" ${k === current ? 'aria-current="page"' : ''}>${icon(i)}${l}${n ? `<span class="n">${n}</span>` : ''}</a>`;
+  const s =
+    el(`<aside class="sidebar" data-flickroll-fixed><nav aria-label="Main">${link('#/manage', 'images', 'Library', live().length, 'library')}${link('#/manage/collections', 'folder', 'Collections', '', 'collections')}
+    <h2>Albums</h2>${albums.map((a) => `<a class="side-link" href="#/manage/album/${a.slug}" ${current === a.slug ? 'aria-current="page"' : ''}><img class="thumb" src="${a.cover.small}" alt=""><span class="name"></span>${a.locked ? icon('lock') : ''}</a>`).join('')}
+    <h2>Manage</h2>${pages.map((p) => link(`#/manage/${p.id}`, p.icon, p.title, p.count?.(), p.id)).join('')}</nav>
+    <div class="storage">${amount(live())} in ${live().length} files<div class="meter"><i></i></div></div></aside>`);
+  s.querySelectorAll('.name').forEach((name, i) => {
+    name.textContent = albums[i].title;
+  });
+  return s;
+}
+
+// Pages
+function managePage(kind) {
+  const album = albums.find((a) => a.slug === kind),
+    source = album ? () => album.files : live;
+  const root = el('<div class="manage"><main></main></div>');
+  const main = root.firstChild;
+  const round = (name, label, act) => {
+    const b = el(`<button class="flk-round" type="button" aria-label="${label}">${icon(name)}</button>`);
+    b.onclick = act;
+    return b;
+  };
+  const select = el('<button class="pill glass text" type="button">Select</button>');
+  root.prepend(sidebar(album ? kind : 'library'));
+  page.replaceChildren(root);
+  const bar = bottomBar('library', (k) => {
+    if (k === 'search') find();
+    else location.hash = k === 'library' ? '#/manage' : '#/manage/collections';
+  });
+  document.body.append(bar.host);
+  state.bar = bar;
+  let chosen = [];
+  const leave = () => grid.select(false);
+  // A change can move a picture out of the filters that are on. In the viewer that waits until it closes.
+  let changed = false;
+  const apply = () => {
+    changed = false;
+    state.files = source().map((f) => photo(f));
+    header.filters.setItems(state.files);
+  };
+  state.changed = () => {
+    if (state.viewer?.isOpen) changed = true;
+    else apply();
+  };
+  const bin = () =>
+    [...document.querySelectorAll('.side-link, .nav-host [data-k=collections]')].find(
+      (e) =>
+        e.getClientRects().length &&
+        /Trash|Collections/.test(e.textContent + e.ariaLabel) &&
+        (e.dataset.k || e.textContent.includes('Trash')),
+    );
+  const menu = (list, tile) => {
+    const all = list.every((f) => f.fav),
+      n = list.length,
+      quiet = { closes: true };
+    return [
+      {
+        many: false,
+        choices: [
+          ...(tile && !grid.selecting
+            ? [{ label: 'Select', icon: icon('check'), ...quiet, pick: () => grid.setSelected([list[0].id]) }]
+            : []),
+          { label: all ? 'Remove favourite' : 'Favourite', icon: icons.heart, ...quiet, pick: () => actions.fav(list) },
+          { label: 'Add to album', icon: icon('folder'), ...quiet, pick: () => actions.album(list) },
+          { label: 'Lock', icon: icon('lock'), ...quiet, pick: () => actions.lock(list) },
+          { label: 'Copy link', icon: icon('link'), ...quiet, pick: () => copyLinks(list) },
+          { label: 'Download', icon: icon('download'), ...quiet, pick: () => download(list) },
+        ],
+      },
+      {
+        many: false,
+        choices: [
+          {
+            label: n === 1 ? 'Delete' : `Delete ${n} files`,
+            icon: icons.bin,
+            danger: true,
+            ...quiet,
+            pick: () =>
+              setTimeout(
+                () =>
+                  actions.delete(
+                    list,
+                    tile ? null : state.viewer,
+                    tile ?? document.querySelector('.flk-tools .flk-end button'),
+                    tile && 'beside',
+                  ),
+                60,
+              ),
+          },
+        ],
+      },
+    ];
+  };
+  const actions = {
+    fav: (f) => {
+      const list = [f].flat(),
+        on = !list.every((x) => x.fav);
+      for (const x of list) mark(x, { fav: on });
+      grid.redraw(list.map((x) => x.id));
+      state.viewer?.isOpen && state.viewer.refresh();
+      if (list.length > 1 || !state.viewer?.isOpen) toast(on ? 'Added to favourites' : 'Removed from favourites');
+      state.changed();
+    },
+    share: (f) => share(f),
+    info: (f) => sheet('Details', facts(f, true), ['medium', 'large']),
+    album: (f) => albumSheet([f].flat(), leave),
+    lock: (f) => lockSheet([f].flat(), leave),
+    download: (f) => download([f].flat()),
+    more: (f, v, b) =>
+      openMenu(b, 'More', look.look, () => [
+        {
+          many: true,
+          choices: [
+            { label: 'Download', icon: icon('download'), closes: true, pick: () => download([f]) },
+            { label: 'Copy link', icon: icon('link'), closes: true, pick: () => copyLinks([f]) },
+            ...(v.canFloat || f.video
+              ? [
+                  {
+                    label: 'Picture in picture',
+                    icon: icon('images'),
+                    closes: true,
+                    pick: async () => {
+                      if (!(await v.float())) toast('This browser cannot float this');
+                    },
+                  },
+                ]
+              : []),
+          ],
+        },
+      ]),
+    delete: async (f, v, b, spot) => {
+      const gone = [f].flat(),
+        n = gone.length,
+        ids = new Set(gone.map((x) => x.id));
+      if (
+        !n ||
+        (store.prefs.confirm &&
+          !(
+            b &&
+            (await confirmFrom(b, {
+              spot,
+              look: look.look,
+              action: n === 1 ? 'Delete' : `Delete ${n} files`,
+              message: `${n === 1 ? 'It stays' : 'They stay'} in the trash for 30 days, and ${n === 1 ? 'its link stops' : 'their links stop'} working right away.`,
+            }))
+          ))
+      )
+        return;
+      const commit = () => {
+        for (const x of gone) mark(x, { gone: Date.now() });
+        log('trash-2', `${n === 1 ? gone[0].name : `${n} files`} went to the trash`);
+        apply();
+      };
+      if (v) await (v.remove === undefined ? null : v.remove(commit, b));
+      else {
+        await grid.toss(ids, spot ? (bin() ?? b) : b);
+        leave();
+        commit();
+      }
+      toast(n === 1 ? 'Moved to trash' : `${n} files moved to trash`, () => {
+        for (const x of gone) mark(x, { gone: null });
+        apply();
+        if (state.viewer?.isOpen) state.viewer.sync(gone[0].id);
+      });
+    },
+  };
+  const all = source().map((f) => photo(f));
+  const tool = (id, name, label, place) => ({
+    id,
+    label,
+    icon: icon(name),
+    place,
+    run: (f, v, b) => actions[id](f, v, b),
+  });
+  const foot = el(`<div class="foot"><b>${all.length} files</b>${amount(all)} stored</div>`);
+  const place = state.fresh ? recallPlace(placeName()) : null;
+  const show = (index, instant = false) => {
+    state.viewer = openViewer(grid, {
+      ...theme(),
+      index,
+      instant,
+      onIndex: (_, f) => keeper.opened(f.id),
+      onClose: () => {
+        keeper.opened(null);
+        if (changed) setTimeout(apply);
+      },
+      menu: (f) => menu([f]),
+      infoOpen: store.prefs.details,
+      float: true,
+      onCapture: (blob, f) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = f.name.replace(/\.\w+$/, '-frame.png');
+        a.click();
+        toast('Frame saved');
+      },
+      title: (f) => ({
+        title: f.name,
+        detail: f.date.toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'long',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      }),
+      info: (f) => facts(f, true),
+      actions: [
+        tool('share', 'share', 'Share', 'start'),
+        { ...tool('fav', 'check', 'Favourite', 'middle'), icon: icons.heart, on: (f) => f.fav, key: 'f' },
+        tool('album', 'folder', 'Add to album', 'middle'),
+        tool('lock', 'lock', 'Lock', 'middle'),
+        tool('more', 'ellipsis', 'More', 'middle'),
+        { ...tool('delete', 'trash-2', 'Delete', 'end'), icon: icons.bin, key: 'Delete' },
+      ],
+    });
+  };
+  const header = mountHeader(main, {
+    ...(place && { state: place.filters, sort: place.sort }),
+    title: album?.title ?? 'Library',
+    items: all,
+    filters: album ? filters.filter((f) => !['album', 'loose'].includes(f.id)) : filters,
+    sorts,
+    look: look.look,
+    edges: look.edges,
+    locale: 'en-GB',
+    menu: () => [
+      {
+        title: 'View as',
+        many: false,
+        choices: [
+          ['square', 'Squares'],
+          ['whole', 'Whole pictures'],
+        ].map(([id, label]) => ({ label, on: grid.shape === id, pick: () => grid.setShape(id) })),
+      },
+    ],
+    actions: [round('plus', 'Upload', upload), select],
+    onChange: (list) => {
+      state.keeper?.save();
+      grid.setItems(list);
+      foot.innerHTML = list.length
+        ? `<b>${list.length} files</b>`
+        : '<b>Nothing fits</b>Turn a filter off, or search for something else.';
+      if (scrollY > 200) scrollTo({ top: 0 });
+    },
+  });
+  state.header = header;
+  const grid = mountGrid(main, {
+    ...theme(),
+    items: header.items,
+    ...(place && { step: place.step, shape: place.shape }),
+    dates: store.prefs.dates && { locale: 'en-GB' },
+    selectable: true,
+    menu,
+    label: 'Files',
+    onView: (list) => header.view(list),
+    onOpen: (index) => show(index),
+    onSelect: ({ selecting, items }) => {
+      chosen = items;
+      select.textContent = selecting ? 'Done' : 'Select';
+      select.classList.toggle('on', selecting);
+      bar.pick(selecting ? chosen.length : 0, (a, b) => actions[a](chosen, null, b));
+      header.setStatus(selecting ? (chosen.length ? `${chosen.length} selected` : 'Swipe across to select') : null);
+    },
+  });
+  state.grid = grid;
+  main.append(foot);
+  select.onclick = () => grid.select(!grid.selecting);
+  // Searching in a sentence
+  const ideas = [
+    'videos over 2 mb',
+    'red boat at sea',
+    'favourites from last month',
+    'blue pictures in autumn',
+    '5 stars',
+    'gif rabbit',
+  ];
+  const field = el(
+    `<div class="find" hidden><label class="search glass">${icon('search')}<input type="search" placeholder="Try “favourites from last month”" aria-label="Search" enterkeyhint="search"><button type="button" aria-label="Close search">${icon('x')}</button></label><div class="understood"></div></div>`,
+  );
+  header.below.append(field);
+  const input = field.querySelector('input'),
+    told = field.querySelector('.understood');
+  const names = (state) =>
+    Object.entries(state).flatMap(([id, on]) => {
+      const f = filters.find((x) => x.id === id);
+      return f.options ? f.options.filter((o) => on.includes(o.id)).map((o) => o.label) : [f.label];
+    });
+  function search() {
+    const q = readQuery(input.value, filters);
+    const parts = [...names(q.state), q.date?.label, q.size?.label, q.length?.label].filter(Boolean);
+    told.innerHTML = input.value.trim()
+      ? parts.map((p) => `<span class="got">${esc(p)}</span>`).join('') +
+        (q.words.length ? '<span class="got word"></span>' : '')
+      : ideas.map((i) => `<button type="button" class="got idea">${i}</button>`).join('');
+    if (told.querySelector('.word'))
+      told.querySelector('.word').textContent = `“${q.words.join(' ')}” in the picture or name`;
+    header.filters.narrow(
+      input.value.trim()
+        ? (f) =>
+            matchesQuery(f, q, {
+              text: (x) => `${x.name} ${x.album ?? ''} ${x.seen}`,
+              bytes,
+              seconds: (x) => x.seconds,
+            })
+        : null,
+      q.state,
+    );
+  }
+  function find() {
+    field.hidden = false;
+    scrollTo({ top: 0 });
+    input.focus({ preventScroll: true });
+    search();
+  }
+  if (place?.more) {
+    field.hidden = false;
+    input.value = place.more;
+    search();
+    header.filters.set(place.filters ?? {});
+  }
+  const keeper = keepPlace({ name: placeName(), grid, header, more: () => (field.hidden ? '' : input.value) }, place);
+  state.keeper = keeper;
+  const wanted = state.wantsOpen ?? place?.open;
+  const opened = wanted ? grid.items.findIndex((f) => f.id === wanted) : -1;
+  if (opened >= 0) show(opened, !state.wantsOpen);
+  state.wantsOpen = null;
+  if (state.wantsFilter) {
+    header.filters.set(state.wantsFilter);
+    state.wantsFilter = null;
+  }
+  input.oninput = () => {
+    search();
+    keeper.save();
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') input.blur();
+    if (e.key === 'Escape') field.querySelector('button').click();
+  };
+  told.onclick = (e) => {
+    const i = e.target.closest('.idea');
+    if (i) {
+      input.value = i.textContent;
+      search();
+    }
+  };
+  field.querySelector('.search button').onclick = (e) => {
+    e.preventDefault();
+    input.value = '';
+    field.hidden = true;
+    header.filters.narrow(null, {});
+    keeper.save();
+  };
+  state.find = find;
+  if (state.wantsSearch) {
+    state.wantsSearch = false;
+    find();
+  }
+}
+addEventListener('keydown', (e) => {
+  if (state.find && ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !e.target.closest('input')))) {
+    e.preventDefault();
+    state.find();
+  }
+});
+function collectionsPage() {
+  const row = (href, i, l, n) =>
+    `<a class="row" href="${href}">${icon(i)}<span class="grow">${l}</span><span class="count">${n || ''}</span>${icon('chevron-right').replace('"i"', '"i go"')}</a>`;
+  const root =
+    el(`<div class="manage"><main><header class="pagehead"><h1>Collections</h1><button class="pill glass" data-do="look" aria-label="Appearance">${icon('lightbulb')}</button></header>
+    <section class="block"><h2>Albums</h2><div class="shelf">${albums.map((a) => `<a class="card" href="#/manage/album/${a.slug}"><div class="pic" style="--c:${a.cover.c}"><img src="${a.cover.small}" alt="">${a.locked ? icon('lock') : ''}</div><b></b><span>${a.files.length} files</span></a>`).join('')}</div></section>
+    <section class="block"><h2>Sharing</h2><div class="list">${pages
+      .slice(0, 3)
+      .map((p) => row(`#/manage/${p.id}`, p.icon, p.title, p.count?.()))
+      .join('')}</div></section>
+    <section class="block"><h2>Manage</h2><div class="list">${pages
+      .slice(3)
+      .map((p) => row(`#/manage/${p.id}`, p.icon, p.title, p.count?.()))
+      .join('')}</div></section><div class="foot"></div></main></div>`);
+  root.querySelectorAll('.card b').forEach((name, i) => {
+    name.textContent = albums[i].title;
+  });
+  root.prepend(sidebar('collections'));
+  page.replaceChildren(root);
+  root.querySelector('[data-do=look]').onclick = lookSheet;
+  const bar = bottomBar('collections', (k) => {
+    state.wantsSearch = k === 'search';
+    location.hash = k === 'collections' ? '#/manage/collections' : '#/manage';
+  });
+  document.body.append(bar.host);
+  state.bar = bar;
+}
+/** One of the pages behind Collections. pages.js says what is on it. */
+function morePage(kind) {
+  const root = el('<div class="manage"><main></main></div>'),
+    main = root.firstChild;
+  root.prepend(sidebar(kind.id));
+  page.replaceChildren(root);
+  const bar = bottomBar('collections', (k) => {
+    state.wantsSearch = k === 'search';
+    location.hash = k === 'collections' ? '#/manage/collections' : '#/manage';
+  });
+  document.body.append(bar.host);
+  state.bar = bar;
+  const head = (...actions) => {
+    const top = el(
+      `<header class="pagehead"><a class="pill glass" href="#/manage/collections" aria-label="Collections">${icon('chevron-left')}</a><h1>${kind.title}</h1></header>`,
+    );
+    top.append(...actions);
+    main.append(top);
+  };
+  const draw = () => {
+    state.grid?.destroy();
+    state.grid = null;
+    state.header?.destroy();
+    state.header = null;
+    main.replaceChildren();
+    kind.draw({
+      main,
+      head,
+      draw,
+      state,
+      theme,
+      look,
+      sheet,
+      lookSheet,
+      facts,
+      amount,
+      copy,
+      go: (hash, wants) => {
+        Object.assign(state, wants);
+        location.hash = hash;
+      },
+    });
+  };
+  draw();
+}
+function albumPage(a) {
+  if (a.locked && !state.unlocked) return gatePage(a);
+  usePhoto(a.cover.c);
+  const root =
+    el(`<div class="album" style="--hue:${a.hue}"><nav class="bar" data-flickroll-fixed><a class="pill glass" href="#/albums" aria-label="All albums">${icon('chevron-left')}</a><div class="mid"><span class="pill glass text"></span></div><button class="pill glass" data-do="look" aria-label="Appearance">${icon('lightbulb')}</button><button class="pill glass" data-do="share" aria-label="Share">${icon('share')}</button></nav>
+    <header class="hero"><div class="cover" style="--c:${a.cover.c}"><img src="${a.cover.src}" alt="" style="object-position:${a.focus ?? '50%'}"></div><div class="words"><div class="slot"></div><div class="lede"><p>${a.about}</p><p>${a.files.length} pictures, ${a.when}</p></div></div></header><main></main><div class="foot"></div></div>`);
+  root.querySelector('.bar .text').textContent = a.title;
+  root.querySelector('.slot').replaceWith(title(a.title));
+  const top = root.querySelector('.cover img'),
+    read = () => {
+      if (!top.isConnected) return;
+      cover = edgeColor(top);
+      paintPage();
+    };
+  document.body.style.setProperty('--hue', a.hue);
+  document.body.style.setProperty('--tint', 1);
+  document.documentElement.style.cssText += `;--hue:${a.hue};--tint:1`;
+  page.replaceChildren(root);
+  retitle();
+  // Only now: a picture that isn't in the page yet can't be decoded.
+  top.decode().then(read, () => {});
+  const place = state.fresh ? recallPlace(placeName()) : null;
+  const show = (index, instant = false) => {
+    state.viewer = openViewer(grid, {
+      ...theme(),
+      index,
+      instant,
+      onIndex: (_, f) => keeper.opened(f.id),
+      onClose: () => keeper.opened(null),
+      info: (f) => facts(f, false),
+      actions: [
+        { id: 'share', label: 'Share', icon: icon('share'), place: 'start', run: (f) => share(f) },
+        { id: 'download', label: 'Download', icon: icon('download'), place: 'end', run: (f) => download([f]) },
+      ],
+    });
+  };
+  const grid = mountGrid(root.querySelector('main'), {
+    ...theme(),
+    items: a.files.map((f) => photo(f, false)),
+    shape: 'whole',
+    label: a.title,
+    onOpen: (index) => show(index),
+    ...(place && { step: place.step }),
+  });
+  state.grid = grid;
+  const keeper = keepPlace({ name: placeName(), grid }, place);
+  state.keeper = keeper;
+  const opened = place?.open ? grid.items.findIndex((f) => f.id === place.open) : -1;
+  if (opened >= 0) show(opened, true);
+  root.querySelector('[data-do=look]').onclick = lookSheet;
+  root.querySelector('[data-do=share]').onclick = () => share(null, a.title);
+  const head = root.querySelector('.bar'),
+    img = root.querySelector('.cover img'),
+    heading = root.querySelector('.title');
+  state.scroll = () => {
+    head.classList.toggle('past', heading.getBoundingClientRect().bottom < 60);
+    img.style.scale = scrollY < 0 ? 1 - scrollY / 420 : 1;
+  };
+}
+function gatePage(a) {
+  usePhoto('#4c5c93');
+  document.documentElement.style.cssText += ';--hue:265;--tint:1';
+  const root = el(
+    `<main class="gate">${icon('lock')}<h1>This album is locked</h1><p>Enter the password, or log in if you were invited.</p><form><input class="field" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required><button class="main">Open</button></form><p class="err" role="alert"></p><button class="second" type="button">${icon('log-in')}Log in with Discord</button></main>`,
+  );
+  root.querySelector('form').onsubmit = (e) => {
+    e.preventDefault();
+    const f = root.querySelector('.field');
+    if (f.value === 'wrong') {
+      root.querySelector('.err').textContent = 'That password is not right. Try again.';
+      f.select();
+      return;
+    }
+    state.unlocked = true;
+    sessionStorage.setItem('flickroll-demo:unlocked', '1');
+    albumPage(a);
+  };
+  root.querySelector('.second').onclick = () => {
+    state.unlocked = true;
+    sessionStorage.setItem('flickroll-demo:unlocked', '1');
+    albumPage(a);
+  };
+  page.replaceChildren(root);
+}
+function albumsPage() {
+  const root = el(
+    `<div class="public"><header class="pagehead"><h1>Albums</h1><button class="pill glass" data-do="look" aria-label="Appearance">${icon('lightbulb')}</button></header><div class="stack"></div><div class="foot"></div></div>`,
+  );
+  for (const a of albums.filter((x) => x.public && x.files.length)) {
+    const shut = a.locked && !state.unlocked;
+    const card = el(
+      `<a href="#/albums/${a.slug}" style="--hue:${a.hue}"><div class="cover">${shut ? `<div class="shut">${icon('lock')}</div>` : `<img src="${a.cover.src}" alt="" style="object-position:${a.focus ?? '50%'}">`}</div><div class="words"><div class="slot"></div><p class="meta">${shut ? 'Locked' : `${a.files.length} pictures, ${a.when}`}</p></div></a>`,
+    );
+    card.dataset.seed = a.cover.c;
+    card.querySelector('.slot').replaceWith(title(shut ? 'Locked album' : a.title));
+    root.querySelector('.stack').append(card);
+  }
+  page.replaceChildren(root);
+  retitle();
+  tintCards();
+  root.querySelector('[data-do=look]').onclick = lookSheet;
+}
+const tintCards = () => {
+  for (const c of document.querySelectorAll('.stack a'))
+    c.style.cssText = `--hue:${c.style.getPropertyValue('--hue')};${look.look === 'material' && look.material === 'photos' ? schemeVars(c.dataset.seed) : ''}`;
+};
+function route() {
+  if (location.hash === state.at) return;
+  const back = state.stack.at(-1)?.hash === location.hash ? state.stack.pop() : null;
+  if (!back && state.at !== undefined && page.firstChild)
+    state.stack.push({ hash: state.at, scroll: scrollY, picture: snapshot(page) });
+  state.at = location.hash;
+  for (const s of sheets) s.destroy();
+  sheets.clear();
+  state.fresh = state.fresh === undefined;
+  state.keeper?.destroy();
+  state.keeper = null;
+  state.viewer?.destroy();
+  state.viewer = null;
+  state.grid?.destroy();
+  state.grid = null;
+  state.header?.destroy();
+  state.header = null;
+  state.find = null;
+  state.changed = null;
+  state.leave?.();
+  state.leave = null;
+  state.bar?.destroy();
+  state.bar = null;
+  state.scroll = null;
+  document.documentElement.style.removeProperty('--hue');
+  document.documentElement.style.removeProperty('--tint');
+  document.body.style.removeProperty('--hue');
+  document.body.style.removeProperty('--tint');
+  usePhoto('#47898b');
+  cover = null;
+  paintPage();
+  const [, a, b, c] = location.hash.split('/');
+  const album = albums.find((x) => x.slug === (a === 'manage' ? c : b));
+  if (a === 'albums') album ? albumPage(album) : albumsPage();
+  else if (a === 'manage') {
+    const more = pages.find((p) => p.id === b);
+    more ? morePage(more) : b === 'collections' ? collectionsPage() : managePage(album?.slug);
+  } else
+    startPage({
+      page,
+      state,
+      lookSheet,
+      paint: (color) => {
+        cover = color;
+        paintPage();
+      },
+      open: (id) => {
+        state.wantsOpen = id;
+        location.hash = '#/manage';
+      },
+    });
+  // After a reload the page has already gone back to its place.
+  if (!state.fresh || !state.keeper) scrollTo(0, back?.scroll ?? 0);
+  state.scroll?.();
+  state.routed?.();
+  state.routed = null;
+}
+history.scrollRestoration = 'manual';
+addEventListener('hashchange', route);
+const goingBack = mountBackGesture({
+  page,
+  style: look.look === 'material' ? 'predictive' : 'slide',
+  preview: () => state.stack.at(-1)?.picture ?? null,
+  enabled: () => state.stack.length > 0 && !state.grid?.selecting,
+  onBack: () =>
+    new Promise((done) => {
+      state.routed = done;
+      history.back();
+    }),
+});
+for (const type of ['gesturestart', 'gesturechange'])
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+let ticking = false;
+addEventListener(
+  'scroll',
+  () => {
+    if (!ticking && state.scroll) {
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        state.scroll?.();
+      });
+    }
+  },
+  { passive: true },
+);
+let wait = 0;
+addEventListener('resize', () => {
+  clearTimeout(wait);
+  wait = setTimeout(retitle, 80);
+});
+let last = look.look;
+onLook(() => {
+  tintCards();
+  state.grid?.setLook(theme());
+  state.header?.setLook(look.look);
+  state.header?.setEdges(look.edges);
+  paintPage();
+  goingBack.setStyle(look.look === 'material' ? 'predictive' : 'slide');
+  if (last !== look.look) {
+    last = look.look;
+    requestAnimationFrame(retitle);
+    document.fonts.ready.then(retitle);
+  }
+});
+document.fonts.load('800 40px Anybody');
+document.fonts.load("800 40px 'Google Sans Wide'").then(retitle);
+document.fonts.ready.then(retitle);
+route();

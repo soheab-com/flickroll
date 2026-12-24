@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   use: { baseURL: `http://127.0.0.1:${port}`, trace: 'off', launchOptions: executablePath ? { executablePath } : {} },
   webServer: {
-    command: 'node scripts/serve.mjs',
+    command: 'node scripts/demo.mjs scratch/demo && node scripts/serve.mjs',
     env: { PORT: port },
     url: `http://127.0.0.1:${port}/examples/`,
     reuseExistingServer: !process.env.CI,

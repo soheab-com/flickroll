@@ -1,0 +1,19 @@
+# Builds and tests every push
+name: Check
+on:
+  push:
+    branches: [main]
+env: &shared
+  NODE_VERSION: "26"
+  CACHE: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env: *shared
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run the tests
+        run: |
+          npm ci
+          npm test -- --reporter=line

@@ -142,7 +142,7 @@ Set these on any ancestor: `--flk-surface`, `--flk-ink`, `--flk-soft`, `--flk-ra
 
 Live at [soheab.com/flickroll](https://soheab.com/flickroll/), which serves `demo/dist` as it is on the server.
 
-`npm run build:demo` makes `demo/dist`: a folder of plain files that works at any address. The photos come from Unsplash and the clips from the Blender Foundation; their names are in `demo/photos.json` and on the page.
+The demo is a whole app built on Flickroll: a library, albums, locks, share links, stats, trash and settings, with sample files that only live in the visitor's browser. `npm run build:demo` builds it into `demo/dist`, which is what soheab.com serves, so that puts it live. `node scripts/demo.mjs scratch/demo` builds it somewhere else to try first. The photos come from Unsplash and the clips from the Blender Foundation; their names are in `demo/photos.json` and on the page. `demo/vendor` has builds of liquid-glass-navbar and liquid-glass-sheet (MPL-2.0) and Google's material-color-utilities (Apache-2.0). Fonts are under the OFL, icons are Lucide (ISC).
 
 `npm run build:brand` draws the icon and the social banner again from `brand/scene.js`, a small three.js scene. It takes a few minutes.
 

@@ -14,10 +14,9 @@
       "tests/**/*.mjs",
       "examples/**/*.ts",
       "scripts/**/*.mjs",
-      "demo/main.ts",
+      "demo/*.js",
       "brand/**/*.js",
       "brand/**/*.mjs",
-      "demo/look.js",
       "*.ts",
       "*.json",
       "!package-lock.json"

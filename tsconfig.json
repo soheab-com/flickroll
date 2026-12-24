@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "examples", "demo/main.ts", "e2e", "unit", "*.ts"]
+  "include": ["src", "examples", "e2e", "unit", "*.ts"]
 }

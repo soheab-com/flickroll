@@ -1,0 +1,317 @@
+/* Liquid Glass sheet. Every look setting is a --lg-sheet-* custom property; the --_lg-* ones are internal defaults.
+   Everything sits in one cascade layer, so a page's own unlayered rules always win. */
+
+@layer liquid-glass-sheet {
+  .lg-sheet-layer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--lg-sheet-z-index, 1000);
+    pointer-events: none;
+  }
+
+  /* In a container (options.container) the sheet lives inside it rather than the window. The container needs a
+     position other than static and should clip its overflow. */
+  .lg-sheet-layer--contained,
+  .lg-sheet-layer--contained :is(.lg-sheet, .lg-sheet-backdrop, .lg-sheet-peek) { position: absolute; }
+
+  /* Theme defaults. Pages that opt into dark mode (color-scheme) get dark glass. */
+  .lg-sheet,
+  .lg-sheet-peek {
+    --_lg-surface: rgb(246 249 255);
+    --_lg-opaque: #f6f9ff;
+    --_lg-rim: rgb(255 255 255 / .6);
+    --_lg-highlight: rgb(255 255 255 / .9);
+    --_lg-shadow: rgb(22 37 56 / .2);
+    --_lg-accent: #2152a5;
+    --_lg-text: #1b2a40;
+    --_lg-grabber: rgb(60 70 90 / .32);
+    --_lg-lx: .57;
+    --_lg-ly: .82;
+  }
+  @supports (color: light-dark(red, red)) {
+    .lg-sheet,
+    .lg-sheet-peek {
+      --_lg-surface: light-dark(rgb(246 249 255), rgb(30 34 44));
+      --_lg-opaque: light-dark(#f6f9ff, #1e222c);
+      --_lg-rim: light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .2));
+      --_lg-highlight: light-dark(rgb(255 255 255 / .9), rgb(255 255 255 / .4));
+      --_lg-shadow: light-dark(rgb(22 37 56 / .2), rgb(0 0 0 / .5));
+      --_lg-accent: light-dark(#2152a5, #8fc1ff);
+      --_lg-text: light-dark(#1b2a40, #e8eef8);
+      --_lg-grabber: light-dark(rgb(60 70 90 / .32), rgb(235 240 250 / .36));
+    }
+  }
+  @supports (width: calc(1px * sin(1deg))) {
+    .lg-sheet {
+      --_lg-lx: calc(-1 * sin(var(--lg-sheet-light-angle, -35deg)));
+      --_lg-ly: cos(var(--lg-sheet-light-angle, -35deg));
+    }
+  }
+
+  .lg-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--lg-sheet-backdrop-color, #000);
+    opacity: 0;
+    /* Its own layer: the dim changes every frame and shouldn't repaint the page under it. */
+    will-change: opacity;
+    pointer-events: none;
+  }
+  .lg-sheet-backdrop--live { pointer-events: auto; }
+
+  /* The glass: a tint over the frosted, saturated backdrop, with a lit rim and a soft shadow. */
+  .lg-sheet {
+    --_lg-glass: color-mix(in srgb, var(--lg-sheet-background, var(--_lg-surface)) calc(100% - var(--lg-sheet-transparency, 14) * 1%), transparent);
+    --_lg-radius: var(--lg-sheet-radius, 28px);
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0 auto;
+    max-width: var(--lg-sheet-max-width, 680px);
+    height: calc(var(--lg-sheet-vh, 100dvh) - max(env(safe-area-inset-top), 14px) - var(--lg-sheet-top-gap, 10px));
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    color: var(--lg-sheet-text, var(--_lg-text));
+    accent-color: var(--lg-sheet-accent, var(--_lg-accent));
+    background: var(--_lg-glass);
+    border-radius: var(--_lg-radius) var(--_lg-radius) 0 0;
+    box-shadow: 0 -1px 0 var(--lg-sheet-rim, var(--_lg-rim)), 0 -10px 40px var(--lg-sheet-shadow, var(--_lg-shadow));
+    -webkit-backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(1.7);
+    backdrop-filter: var(--lg-sheet-refraction-filter, blur(0px)) blur(var(--lg-sheet-blur, 20px)) saturate(1.7);
+    transform: translate3d(0, 100%, 0);
+    will-change: transform;
+    outline: none;
+    pointer-events: auto;
+    touch-action: pinch-zoom;
+    overscroll-behavior: contain;
+    /* Paint containment keeps anything moving inside it (a swipe preview, scrolling) cheap to draw. */
+    contain: layout paint;
+  }
+  .lg-sheet--clear { -webkit-backdrop-filter: none; backdrop-filter: var(--lg-sheet-refraction-filter, none); }
+  .lg-sheet--dragging { cursor: grabbing; }
+  .lg-sheet--dragging, .lg-sheet--swiping { -webkit-user-select: none; user-select: none; }
+  .lg-sheet--swiping .lg-sheet__body { pointer-events: none; }
+  .lg-sheet--dragging .lg-sheet__body { pointer-events: none; }
+
+  /* The lit rim: a specular line along the top edge, brightest facing the light, and a faint sheen below it. */
+  .lg-sheet__rim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    --_lg-spec: var(--lg-sheet-highlight, var(--_lg-highlight));
+    box-shadow: inset calc(var(--_lg-lx) * 1.5px) calc(var(--_lg-ly) * 1.5px) 0 -.5px var(--_lg-spec);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--_lg-spec) 18%, transparent), transparent 90px);
+  }
+  .lg-sheet__rim::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: conic-gradient(from var(--lg-sheet-light-angle, -35deg),
+      var(--_lg-spec), color-mix(in srgb, var(--_lg-spec) 10%, transparent) 25%,
+      color-mix(in srgb, var(--_lg-spec) 55%, transparent) 50%,
+      color-mix(in srgb, var(--_lg-spec) 10%, transparent) 75%, var(--_lg-spec));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .lg-sheet--no-rim .lg-sheet__rim { display: none; }
+  .lg-sheet > :not(.lg-sheet__rim, .lg-sheet__refraction-copy) { position: relative; z-index: 1; }
+
+  .lg-sheet__grabber {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: grab;
+  }
+  .lg-sheet__grabber::before {
+    content: "";
+    width: var(--lg-sheet-grabber-width, 36px);
+    height: 5px;
+    border-radius: 3px;
+    background: var(--lg-sheet-grabber, var(--_lg-grabber));
+  }
+  .lg-sheet__grabber[hidden] { display: none; }
+  .lg-sheet__grabber:focus-visible { outline: 2px solid var(--lg-sheet-accent, var(--_lg-accent)); outline-offset: -4px; border-radius: 8px; }
+
+  .lg-sheet__bar {
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 12px 6px;
+    touch-action: pinch-zoom;
+    cursor: grab;
+  }
+  .lg-sheet__grabber:not([hidden]) + .lg-sheet__bar { margin-top: -4px; }
+  .lg-sheet__title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 650;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lg-sheet__bar-leading, .lg-sheet__bar-trailing { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .lg-sheet__bar-trailing { justify-content: flex-end; }
+  .lg-sheet__close {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    color: inherit;
+    cursor: pointer;
+  }
+  .lg-sheet__close svg { width: 16px; height: 16px; }
+  .lg-sheet__close:focus-visible { outline: 2px solid var(--lg-sheet-accent, var(--_lg-accent)); outline-offset: 2px; }
+
+  .lg-sheet__body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding-bottom: calc(env(safe-area-inset-bottom) + var(--lg-sheet-keyboard, 0px) + 20px);
+  }
+  .lg-sheet__body--scrolls {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y pinch-zoom;
+  }
+  .lg-sheet__content { padding: 0 var(--lg-sheet-padding, 18px); }
+
+  /* Wide screens: a centred card, or a panel along one side. */
+  .lg-sheet--card {
+    inset: 0;
+    margin: auto;
+    width: min(var(--lg-sheet-width, 540px), calc(100vw - 48px));
+    max-width: none;
+    height: fit-content;
+    max-height: min(calc(var(--lg-sheet-vh, 100dvh) * .85), 820px);
+    border-radius: var(--_lg-radius);
+    box-shadow: 0 0 0 1px var(--lg-sheet-rim, var(--_lg-rim)), 0 24px 70px var(--lg-sheet-shadow, var(--_lg-shadow));
+    transform: none;
+  }
+  .lg-sheet--card .lg-sheet__body { padding-bottom: 20px; }
+  .lg-sheet--card:not(.lg-sheet--wide-gestures) .lg-sheet__grabber { display: none; }
+  .lg-sheet--card:not(.lg-sheet--wide-gestures) { padding-top: 14px; }
+  .lg-sheet--card.lg-sheet--wide-gestures {
+    inset: auto 0 16px;
+    height: calc(var(--lg-sheet-vh, 100dvh) - 48px);
+    max-height: none;
+  }
+  .lg-sheet--panel {
+    inset: 10px 10px 10px auto;
+    margin: 0;
+    width: min(var(--lg-sheet-width, 400px), calc(100vw - 20px));
+    max-width: none;
+    height: auto;
+    padding-top: 14px;
+    border-radius: var(--_lg-radius);
+    box-shadow: 0 0 0 1px var(--lg-sheet-rim, var(--_lg-rim)), 0 18px 60px var(--lg-sheet-shadow, var(--_lg-shadow));
+  }
+  .lg-sheet--panel.lg-sheet--left { inset: 10px auto 10px 10px; }
+  .lg-sheet--panel .lg-sheet__grabber { display: none; }
+  .lg-sheet--panel .lg-sheet__body,
+  .lg-sheet--card:not(.lg-sheet--wide-gestures) .lg-sheet__body { padding-bottom: calc(20px + var(--lg-sheet-keyboard, 0px)); }
+
+  /* Peeks: the previous and next item beside the sheet. */
+  .lg-sheet--bottom.lg-sheet--has-peeks { left: 20px; right: 20px; }
+  .lg-sheet-peek {
+    position: fixed;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 26px 18px 0;
+    border: 0;
+    border-radius: var(--lg-sheet-radius, 28px) var(--lg-sheet-radius, 28px) 0 0;
+    /* No blur of its own: two more full-height blurs moving with every swipe frame cost too much on phones. */
+    background: color-mix(in srgb, var(--lg-sheet-background, var(--_lg-opaque)) 97%, transparent);
+    box-shadow: 0 -1px 0 var(--lg-sheet-rim, var(--_lg-rim));
+    color: var(--lg-sheet-text, var(--_lg-text));
+    font: inherit;
+    text-align: start;
+    overflow: hidden;
+    pointer-events: auto;
+    cursor: pointer;
+    will-change: transform;
+  }
+  .lg-sheet-peek[hidden] { display: none; }
+  .lg-sheet-peek__head { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 17px; font-weight: 650; }
+  .lg-sheet-peek--previous .lg-sheet-peek__head { flex-direction: row-reverse; }
+  .lg-sheet-peek__chevron { display: none; }
+  /* A whole neighbouring sheet: the same parts and padding as the sheet, drawn without its own blur. */
+  .lg-sheet-peek--full {
+    --_lg-radius: var(--lg-sheet-radius, 28px);
+    padding: 0;
+    /* The sheet's tint over a solid base: the sheet blurs what's behind it, the peek covers it, and both look the same. */
+    background:
+      linear-gradient(color-mix(in srgb, var(--lg-sheet-background, var(--_lg-surface)) calc(100% - var(--lg-sheet-transparency, 14) * 1%), transparent) 0 0 / 100% 100%),
+      var(--lg-sheet-solid, var(--_lg-opaque));
+    max-width: none;
+    contain: layout paint;
+  }
+  .lg-sheet-peek--full > * { pointer-events: none; }
+  .lg-sheet-peek__grabber { flex: none; display: block; height: 22px; }
+  .lg-sheet-peek__body { flex: 1; min-height: 0; overflow: hidden; }
+  .lg-sheet-peek--button {
+    bottom: auto;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    place-items: center;
+    display: grid;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--lg-sheet-rim, var(--_lg-rim)), 0 8px 24px var(--lg-sheet-shadow, var(--_lg-shadow));
+  }
+  .lg-sheet-peek--button .lg-sheet-peek__head { display: none; }
+  .lg-sheet-peek--button .lg-sheet-peek__chevron { display: grid; width: 22px; height: 22px; }
+  .lg-sheet-peek--button svg { width: 22px; height: 22px; }
+  .lg-sheet-peek--previous .lg-sheet-peek__chevron { transform: scaleX(-1); }
+  .lg-sheet-peek--button:focus-visible { outline: 2px solid var(--lg-sheet-accent, var(--_lg-accent)); outline-offset: 2px; }
+
+  /* Refraction (see refraction.ts). */
+  .lg-sheet__refraction-assets { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .lg-sheet__refraction-copy {
+    position: absolute;
+    inset: 1px;
+    z-index: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .lg-sheet__refraction-lens { position: absolute; inset: 0; }
+  .lg-sheet__refraction-frame { position: absolute; inset: 0; overflow: hidden; contain: paint; }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .lg-sheet, .lg-sheet-peek {
+      background: var(--lg-sheet-background, var(--_lg-opaque));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .lg-sheet__rim { display: none; }
+  }
+
+  @media (forced-colors: active) {
+    .lg-sheet, .lg-sheet-peek { border: 1px solid CanvasText; background: Canvas; }
+    .lg-sheet--bottom { border-bottom: 0; }
+    .lg-sheet__rim { display: none; }
+    .lg-sheet__grabber::before { background: CanvasText; }
+  }
+}

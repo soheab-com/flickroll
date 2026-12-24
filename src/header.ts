@@ -202,8 +202,8 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     /** Tell it which items are on screen: pass the grid's `onView` on to it. */
     view(items: readonly T[]) {
       seen = items;
-      say();
-      shade();
+      // A place that was restored doesn't always come with a scroll event.
+      follow();
     },
     /** Show something else than the count or date, such as "3 selected". */
     setStatus(text: string | null) {

@@ -275,7 +275,7 @@
   .sbx-filters[data-look=material] .sbx-chip:active { scale: 1; }
 
   /* Menu */
-  .sbx-menu { position: fixed; z-index: 70; box-sizing: border-box; min-width: 216px; max-width: calc(100vw - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border-radius: 28px; color: var(--_ink); font-size: 17px; background: var(--sbx-menu, light-dark(rgb(250 250 252 / .72), rgb(40 40 45 / .7))); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8); box-shadow: inset 0 0 0 .5px var(--_rim), 0 12px 44px rgb(0 0 0 / .24); opacity: 0; scale: .3; transition: scale var(--_move), opacity .16s; }
+  .sbx-menu { position: fixed; z-index: var(--sbx-menu-z-index, 1000); box-sizing: border-box; min-width: 216px; max-width: calc(100vw - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border-radius: 28px; color: var(--_ink); font-size: 17px; background: var(--sbx-menu, light-dark(rgb(250 250 252 / .72), rgb(40 40 45 / .7))); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8); box-shadow: inset 0 0 0 .5px var(--_rim), 0 12px 44px rgb(0 0 0 / .24); opacity: 0; scale: .3; transition: scale var(--_move), opacity .16s; }
   .sbx-menu.sbx-shown { opacity: 1; scale: 1; }
   .sbx-menu-group + .sbx-menu-group { margin-top: 6px; padding-top: 6px; border-top: .5px solid color-mix(in srgb, var(--_ink) 16%, transparent); }
   .sbx-menu-title { padding: 5px 12px; font-size: 13px; font-weight: 590; color: var(--_soft); }
@@ -299,7 +299,7 @@
   .sbx-menu[data-look=material] .sbx-menu-item[aria-checked=true] { border-radius: 20px; background: var(--sbx-tonal, transparent); color: var(--sbx-on-tonal, inherit); }
 
   /* Into the bin */
-  .sbx-tossed { position: fixed !important; inset: auto; z-index: 80 !important; overflow: hidden; pointer-events: none; will-change: transform; }
+  .sbx-tossed { position: fixed !important; inset: auto; z-index: 1001 !important; overflow: hidden; pointer-events: none; will-change: transform; }
   .sbx-tossed .sbx-face { width: 100%; height: 100%; }
   .sbx-lid { transform-box: fill-box; transform-origin: 8% 100%; transition: rotate var(--_quick), translate var(--_quick); }
   .sbx-open .sbx-lid { rotate: -32deg; translate: 0 -1.5px; }

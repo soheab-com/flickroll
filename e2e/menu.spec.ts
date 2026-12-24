@@ -82,3 +82,55 @@ test('a favourite fills its heart, also in the grid', async ({ page }) => {
   await expect(page.locator('.sbx-viewer')).toHaveCount(0);
   await expect(page.locator('.sbx-tile .loved')).toHaveCount(2);
 });
+
+test('every choice can be seen and tapped, also over a bar at the bottom', async ({ page }) => {
+  await page.evaluate(() => {
+    const bar = document.createElement('nav');
+    bar.style.cssText = 'position:fixed;z-index:900;inset:auto 0 0;height:120px;background:red';
+    document.body.append(bar);
+  });
+  const finger = await touch(page);
+  // From the top of the screen to the bottom.
+  for (const spot of [
+    [60, 200],
+    [200, 420],
+    [330, 640],
+    [60, 700],
+  ] as const) {
+    await finger.down(spot);
+    await page.waitForTimeout(650);
+    await finger.up();
+    await expect(page.locator('.sbx-menu.sbx-shown')).toHaveCount(1);
+    await page.waitForTimeout(400);
+    const hidden = await page.locator('.sbx-menu.sbx-shown .sbx-menu-item').evaluateAll(
+      (choices) =>
+        choices.filter((choice) => {
+          const { left, right, top, bottom } = choice.getBoundingClientRect();
+          return ![top + 4, bottom - 4].every((y) =>
+            [left + 14, right - 14].every((x) => choice.contains(document.elementFromPoint(x, y))),
+          );
+        }).length,
+    );
+    expect(hidden).toBe(0);
+    await page.keyboard.press('Escape');
+    await page.touchscreen.tap(5, 5);
+    await page.waitForTimeout(400);
+  }
+});
+
+test('a menu that opens under the finger picks nothing when it lifts', async ({ page }) => {
+  // So low that the menu has to lie over the picture.
+  await page.setViewportSize({ width: 375, height: 300 });
+  await page.waitForTimeout(300);
+  const finger = await touch(page);
+  for (const y of [120, 150, 180, 210, 240]) {
+    await finger.down([60, y]);
+    await page.waitForTimeout(650);
+    await finger.up();
+    await page.waitForTimeout(300);
+    await expect(page.locator('.sbx-menu.sbx-shown')).toHaveCount(1);
+    await page.touchscreen.tap(370, 5);
+    await page.waitForTimeout(400);
+    await expect(page.locator('.sbx-menu.sbx-shown, .sbx-viewer')).toHaveCount(0);
+  }
+});

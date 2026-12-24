@@ -253,12 +253,30 @@ export function aimMenu(x: number, y: number, play: () => unknown = tick): boole
   if (item) play();
   return Boolean(item);
 }
+/** Lifting the finger is also a click on whatever is under it by then, which may be a choice nobody pointed at. */
+function ignoreLift() {
+  const done = new AbortController();
+  const { signal } = done;
+  addEventListener(
+    'click',
+    (event) => {
+      if (!event.isTrusted) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    { capture: true, signal },
+  );
+  addEventListener('pointerdown', () => done.abort(), { capture: true, signal });
+  setTimeout(() => done.abort(), 350);
+}
 /**
  * The finger lets go: pick what it points at. If it slid somewhere that isn't a choice, the menu closes. If it never
  * moved, the menu stays, to tap a choice instead.
  */
 export function pickAimed(): boolean {
-  if (!open?.slid) return false;
+  if (!open) return false;
+  ignoreLift();
+  if (!open.slid) return false;
   const item = open.element.querySelector<HTMLElement>('.sbx-aimed');
   // The next finger starts over, in a menu that stays open.
   open.slid = false;

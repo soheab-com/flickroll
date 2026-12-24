@@ -58,7 +58,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - `readQuery` turns a sentence such as "videos from last month over 5 mb" into filters, a date and a size, and hands back the words it didn't use. English only for now.
 
 **On a phone**
-- `tick()` gives a small tick under the finger, and Flickroll uses it for its own buttons. On Android it also ticks while selecting, scrubbing and pinching. iPhones allow one tick per tap, and ticks along something that is only for dragging, like the scrubber. How it works there isn't official and can stop with an update; the ideas come from [ios-haptics](https://github.com/tijnjh/ios-haptics) and [vibration](https://github.com/ilyassesalama/vibration), both MIT. `setHaptics(false)` turns it off.
+- `tick()` gives a small tick under the finger, and Flickroll uses it for its own buttons. On Android it also ticks while selecting, scrubbing and pinching. iPhones allow one tick per tap or as the finger lets go, and ticks along something that doesn't scroll, like the scrubber or an open picture. In a grid they can't tick while the finger is down, because that keeps the page from scrolling. How it works there isn't official and can stop with an update; the ideas come from [ios-haptics](https://github.com/tijnjh/ios-haptics) and [vibration](https://github.com/ilyassesalama/vibration), both MIT. `setHaptics(false)` turns it off.
 - `edges` decides what the status bar shows while pictures scroll under it: blurred pictures, their colour, or nothing. Safari ignores `theme-color`, so this works through what touches the edge of the page. `edgeColor()` reads the colour of a picture's edge, for a page that starts with one.
 
 **Remembering**

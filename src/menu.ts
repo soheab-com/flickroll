@@ -138,8 +138,10 @@ export function openMenu(
     menu.style.transformOrigin = `${rect.left + rect.width / 2 - left}px ${below ? 20 : height - 20}px`;
   }
   function close(focus = false) {
+    if (signal.aborted) return;
     away.abort();
-    open = null;
+    // What was picked may have opened another menu already, such as a question.
+    if (open?.element === menu) open = null;
     anchor.setAttribute('aria-expanded', 'false');
     menu.classList.remove('flk-shown');
     menu.inert = true;
@@ -203,6 +205,8 @@ export function confirmFrom(
     spot = 'over',
   }: { message: string; action: string; cancel?: string; look: string; spot?: Parameters<typeof openMenu>[5] },
 ): Promise<boolean> {
+  // It may be asked from the menu of the same thing, and opening a menu twice would close it.
+  closeMenu();
   return new Promise((answer) => {
     let yes = false;
     openMenu(
@@ -269,6 +273,8 @@ function ignoreLift() {
   addEventListener('pointerdown', () => done.abort(), { capture: true, signal });
   setTimeout(() => done.abort(), 350);
 }
+/** Whether the finger points at a choice now. */
+export const aiming = () => Boolean(open?.slid && open.element.querySelector('.flk-aimed'));
 /**
  * The finger lets go: pick what it points at. If it slid somewhere that isn't a choice, the menu closes. If it never
  * moved, the menu stays, to tap a choice instead.

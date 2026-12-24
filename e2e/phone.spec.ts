@@ -150,56 +150,70 @@ test('a link that ticks on an iPhone is still followed, once', async ({ page }) 
   await expect(page).toHaveURL(/#there$/);
 });
 
-test('holding a picture and sliding through its menu ticks, and the page stays put', async ({ page }) => {
+test('letting go on a choice after holding ticks once, and pictures never keep the page from scrolling', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
     Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
   });
   await page.goto('/examples/?menu');
   await page.getByText('Album 2', { exact: true }).tap();
-  await page.evaluate(() => scrollTo(0, 200));
-  await page.waitForTimeout(400);
   const finger = await touch(page);
-  const tile = page.locator('.flk-tile[data-index="7"]');
-  const box = (await tile.boundingBox())!;
-  const from = [box.x + box.width / 2, box.y + box.height / 2] as const;
-  const left = () => tile.locator('.flk-press').evaluate((element) => Number.parseFloat(element.style.left));
-  await finger.down(from);
-  const start = await left();
-  await page.waitForTimeout(700);
-  // It moved to have its other half under the finger, for the hold.
-  const held = await left();
-  expect(Math.abs(held - start)).toBeGreaterThan(2000);
-  const choice = (await page.getByRole('menuitem', { name: 'Say 1' }).boundingBox())!;
-  await finger.move([from], [[choice.x + 40, choice.y + choice.height / 2]], 12);
-  // And back again, for the choice.
-  expect(Math.abs((await left()) - held)).toBeGreaterThan(2000);
-  expect(await page.evaluate(() => scrollY)).toBe(200);
-  await finger.up();
-  await expect(page).toHaveTitle('p8');
-  await expect(page.locator('.flk-viewer')).toHaveCount(0);
-  await page.waitForTimeout(400);
-
-  // A swipe still scrolls, and the switches stay.
+  // Nothing in the grid may be a switch while a finger can land on it.
+  await expect(page.locator('.flk-press')).not.toHaveCount(0);
+  await expect(page.locator('.flk-press[switch]')).toHaveCount(0);
   await finger.swipe([200, 600], [200, 300]);
   await page.waitForTimeout(500);
-  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(350);
-  await expect(page.locator('.flk-press')).not.toHaveCount(0);
+  const scrolled = await page.evaluate(() => scrollY);
+  expect(scrolled).toBeGreaterThan(100);
+
+  const at = [200, 420] as const;
+  // What Safari sees when the finger lifts.
+  await page.evaluate(() => {
+    addEventListener('touchend', (event) => {
+      Object.assign(window, { lifted: (event.target as Element).matches('.flk-press[switch]') });
+    });
+  });
+  const lifted = () => page.evaluate(() => (window as unknown as { lifted: boolean }).lifted);
+  await finger.down(at);
+  await page.waitForTimeout(700);
+  const choice = (await page.getByRole('menuitem', { name: 'Say 1' }).boundingBox())!;
+  await finger.move([at], [[choice.x + 40, choice.y + choice.height / 2]], 12);
+  await finger.up();
+  await expect(page).toHaveTitle(/^p\d+$/);
+  expect(await lifted()).toBe(true);
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+
+  // Beside the menu: nothing is chosen, so nothing ticks.
+  await page.waitForTimeout(400);
+  await finger.down(at);
+  await page.waitForTimeout(700);
+  await finger.move([at], [[380, 830]], 12);
+  await finger.up();
+  await page.waitForTimeout(300);
+  expect(await lifted()).toBe(false);
+  await expect(page.locator('.flk-press[switch]')).toHaveCount(0);
 });
 
-test('pictures drop their switches when those keep the page from scrolling', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
-    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
-  });
-  await page.goto('/examples/?menu');
+test('the header looks at where the library starts, not the page', async ({ page }) => {
+  await page.goto('/examples/?header');
   await page.getByText('Album 2', { exact: true }).tap();
-  await expect(page.locator('.flk-press')).not.toHaveCount(0);
-  await page.addStyleTag({ content: '.flk-press { touch-action: none !important; }' });
-  const finger = await touch(page);
-  await finger.swipe([200, 600], [200, 300], 8, 10);
-  await expect(page.locator('.flk-press')).toHaveCount(0);
-  await finger.swipe([200, 600], [200, 300]);
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(100);
+  await page.evaluate(() => {
+    const intro = document.createElement('div');
+    intro.style.height = '600px';
+    document.querySelector('#page')!.before(intro);
+  });
+  const header = page.locator('.flk-header');
+  await page.evaluate(() => scrollTo(0, 400));
+  await page.waitForTimeout(300);
+  await expect(header).not.toHaveClass(/flk-over/);
+  await expect(header.locator('p')).toHaveText('240 items');
+  await page.evaluate(() => scrollTo(0, 900));
+  await expect(header).toHaveClass(/flk-over/);
+  // The title goes back to the start of the library, below the header's own margin.
+  await header.locator('h1').tap();
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(612);
+  await expect(header).not.toHaveClass(/flk-over/);
 });

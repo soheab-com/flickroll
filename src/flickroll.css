@@ -45,6 +45,8 @@
   .flk-lifting .flk-tile:not(.flk-lifted) { opacity: .38; }
   .flk-tile.flk-lifted { z-index: 3; border-radius: 14px; box-shadow: 0 10px 34px rgb(0 0 0 / .34); transition: transform var(--_move), border-radius .2s; }
   .flk-lifting { overflow: visible; }
+  body:has(.flk-lifting) .flk-header { color: var(--_ink); opacity: .38; transition: opacity .2s; }
+  body:has(.flk-lifting) .flk-header::after { opacity: 0; }
   .flk-marquee { position: absolute; z-index: 2; left: 0; top: 0; border: 1.5px solid var(--_accent); border-radius: 4px; background: color-mix(in srgb, var(--_accent) 16%, transparent); box-sizing: border-box; pointer-events: none; }
 
   .flk-grid[data-look=material] { border-radius: 28px; }
@@ -100,7 +102,7 @@
   .flk-grabber { flex: none; width: 36px; height: 5px; margin: 7px auto 3px; border-radius: 3px; background: var(--_soft); opacity: .5; }
 
   [data-look=material] .flk-title { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  [data-look=material] :is(.flk-top > .flk-button, .flk-step, .flk-play) { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; background: var(--flk-tonal, var(--_raised)); color: var(--flk-on-tonal, inherit); }
+  [data-look=material] :is(.flk-top > .flk-button, .flk-step, .flk-play) { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; background: var(--flk-tonal, var(--_raised)); color: var(--flk-on-tonal, var(--_ink)); }
   [data-look=material] .flk-button:active { scale: 1; border-radius: 12px; }
   [data-look=material] .flk-top > .flk-button { width: 48px; height: 48px; border-radius: 24px; }
   [data-look=material] .flk-tools { justify-content: center; gap: 8px; }

@@ -134,3 +134,27 @@ test('a menu that opens under the finger picks nothing when it lifts', async ({ 
     await expect(page.locator('.flk-menu.flk-shown, .flk-viewer')).toHaveCount(0);
   }
 });
+
+test('a choice can ask a question from the same picture', async ({ page }) => {
+  await page.goto('/examples/?menu&ask');
+  await page.getByText('Album 2', { exact: true }).tap();
+  const count = page.locator('.flk-tile[data-index="4"]');
+  await expect(count).toHaveAttribute('aria-label', 'Picture 5');
+  const finger = await touch(page);
+  const box = (await count.boundingBox())!;
+  const from = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  for (const answer of ['Cancel', 'Delete']) {
+    await finger.down(from);
+    await page.waitForTimeout(650);
+    const choice = (await page.getByRole('menuitem', { name: 'Remove' }).boundingBox())!;
+    await finger.move([from], [[choice.x + 50, choice.y + choice.height / 2]], 10);
+    await finger.up();
+    await expect(page.getByText('Really?')).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.getByRole('menuitem', { name: answer }).tap();
+    await expect(page.locator('.flk-menu.flk-shown')).toHaveCount(0);
+    await expect(count).toHaveAttribute('aria-label', answer === 'Cancel' ? 'Picture 5' : 'Picture 6');
+    await expect(page.locator('.flk-lifted, .flk-lifting')).toHaveCount(0);
+    await page.waitForTimeout(400);
+  }
+});

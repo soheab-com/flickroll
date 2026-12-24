@@ -224,7 +224,7 @@ function album(number: number, back = false) {
     look,
     selectable: true,
     ...(query.has('menu') && {
-      menu: (chosen: Photo[]) => [
+      menu: (chosen: Photo[], tile: HTMLElement) => [
         {
           many: false,
           choices: [
@@ -235,6 +235,23 @@ function album(number: number, back = false) {
                 document.title = chosen.map(({ id }) => id).join();
               },
             },
+            ...(query.has('ask')
+              ? [
+                  {
+                    label: 'Remove',
+                    closes: true,
+                    pick: async () => {
+                      const yes = await confirmFrom(tile, {
+                        message: 'Really?',
+                        action: 'Delete',
+                        look,
+                        spot: 'beside',
+                      });
+                      if (yes) grid?.setItems(grid.items.filter((item) => !chosen.includes(item)));
+                    },
+                  },
+                ]
+              : []),
           ],
         },
       ],

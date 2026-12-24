@@ -40,10 +40,7 @@ function relay(event: TouchEvent) {
   drop();
   const touch = event.changedTouches[0];
   if (!allowed || !touch || event.touches.length || event.defaultPrevented) return;
-  const under = document.elementFromPoint(touch.clientX, touch.clientY);
-  // It has a switch of its own, which the tap flips by itself.
-  if (under?.classList.contains(PRESS)) return;
-  const target = under?.closest<HTMLElement>(TAPPABLE);
+  const target = document.elementFromPoint(touch.clientX, touch.clientY)?.closest<HTMLElement>(TAPPABLE);
   if (!target || target.matches(NATIVE) || target.closest('[data-flickroll-no-haptics]')) return;
   const made = document.createElement('label');
   made.setAttribute('aria-hidden', 'true');
@@ -159,6 +156,9 @@ export function dragTicks(element: HTMLElement): DragTicks {
       timer = 0;
       down = event.touches.length === 1 && allowed ? performance.now() : 0;
       flipped = due = false;
+      // Forget what Safari still knows about the last touch.
+      flip.removeAttribute('switch');
+      flip.setAttribute('switch', '');
       lie(flip.checked);
     },
     { passive: true, signal },
@@ -176,9 +176,15 @@ export function dragTicks(element: HTMLElement): DragTicks {
     clearTimeout(timer);
     timer = 0;
     // Without this, letting go would flip it once more, and tick for nothing.
-    if (!flipped && event.cancelable) event.preventDefault();
+    if (!flipped) {
+      if (event.cancelable) event.preventDefault();
+      flip.removeAttribute('switch');
+    }
     down = 0;
-    requestAnimationFrame(() => lie(flip.checked));
+    requestAnimationFrame(() => {
+      flip.setAttribute('switch', '');
+      lie(flip.checked);
+    });
   };
   flip.addEventListener('touchend', lift, { passive: false, signal });
   flip.addEventListener('touchcancel', lift, { passive: false, signal });
@@ -206,119 +212,56 @@ export function dragTicks(element: HTMLElement): DragTicks {
 }
 
 export interface PressTicks {
-  /** The switch for one thing that can be held, to put inside it. Null where none is needed. */
+  /** What to put inside one thing that can be held. Null where nothing is needed. */
   cover(): HTMLElement | null;
-  /** Tick now. While a finger holds something with a switch in it, this works on iPhones too. */
-  tick(kind?: Tick): void;
-  /** Whether a finger's moves have to reach the switch, so they can't be cancelled to stop the page from scrolling. */
-  readonly listening: boolean;
+  /**
+   * The finger lets go after holding. With `on`, letting go ticks. Returns whether that is up to the browser, which
+   * needs the element to stay on the page until its `touchend` is over.
+   */
+  release(on: boolean): boolean;
 }
 
-const WIDE = 4000;
-/** Set when switches turn out to stop the page from scrolling. Scrolling matters more than ticks. */
-let blocked = false;
-
 /**
- * Ticks while something in a scrolling page is held and the finger slides on. On iPhones everything that can be held has
- * an invisible switch in it from the start, because a touch belongs to what was under it when it began. Safari gives a
- * switch the finger after 200 ms, so a normal swipe still scrolls. It ticks on the first move after `tick()`.
+ * One tick as a finger lets go after holding something in a page that scrolls. A switch under the finger keeps an iPhone
+ * from scrolling, so nothing there can tick while it is down. A plain checkbox doesn't, and Safari only looks at whether
+ * it is a switch again when the finger lifts. So it becomes one just before that.
  */
-export function pressTicks(root: HTMLElement, scroller: () => Element, signal: AbortSignal): PressTicks {
+export function pressTicks(root: HTMLElement, signal: AbortSignal): PressTicks {
   let held: HTMLInputElement | null = null;
-  let since = 0;
-  let start = { x: 0, y: 0, scroll: 0 };
-  /** It moved right away, so it was meant to scroll. */
-  let swipe = false;
-  let at = { x: 0, y: 0 };
-  let right = false;
-  let due = false;
-  let timer = 0;
-  const lie = (on: boolean) => {
-    if (!held) return;
-    right = on;
-    const { left } = held.parentElement!.getBoundingClientRect();
-    held.style.left = `${at.x - left - WIDE * (on ? 0.85 : 0.15)}px`;
-    held.getBoundingClientRect();
-  };
-  const flip = () => {
-    timer = 0;
-    lie(!right);
-    due = true;
-  };
-  if (!canVibrate() && hasSwitch()) {
+  const needed = !canVibrate() && hasSwitch();
+  if (needed) {
     root.addEventListener(
       'touchstart',
       (event) => {
-        clearTimeout(timer);
-        timer = 0;
         const target = event.target as Element;
-        held = null;
-        if (!allowed || event.touches.length !== 1 || !target.classList.contains(PRESS)) return;
-        held = target as HTMLInputElement;
-        since = performance.now();
-        at = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY };
-        start = { ...at, scroll: scroller().scrollTop };
-        due = swipe = false;
-        lie(held.checked);
+        held = event.touches.length === 1 && target.classList.contains(PRESS) ? (target as HTMLInputElement) : null;
       },
       { capture: true, passive: true, signal },
     );
-    root.addEventListener(
-      'touchmove',
-      (event) => {
-        due = false;
-        at = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY };
-        if (Math.abs(at.y - start.y) > 8 && performance.now() - since < SETTLE_MS) swipe = true;
-      },
-      { capture: true, passive: true, signal },
-    );
-    const lift = (event: TouchEvent) => {
-      clearTimeout(timer);
-      timer = 0;
-      if (!held) return;
-      held = null;
-      // A quick swipe up or down that moved nothing, though there was somewhere to go.
-      const moved = start.y - at.y;
-      const box = scroller();
-      const room = moved > 0 ? box.scrollHeight - box.clientHeight - start.scroll : start.scroll;
-      if (
-        !swipe ||
-        event.type !== 'touchend' ||
-        Math.abs(moved) < 40 ||
-        room < 40 ||
-        Math.abs(at.x - start.x) > Math.abs(moved)
-      )
-        return;
-      requestAnimationFrame(() => {
-        if (Math.abs(box.scrollTop - start.scroll) > 1) return;
-        blocked = true;
-        for (const cover of document.querySelectorAll(`.${PRESS}`)) cover.remove();
-      });
-    };
-    root.addEventListener('touchend', lift, { capture: true, passive: true, signal });
-    root.addEventListener('touchcancel', lift, { capture: true, passive: true, signal });
   }
   return {
     cover() {
-      if (blocked || canVibrate() || !hasSwitch()) return null;
+      if (!needed) return null;
       const cover = document.createElement('input');
       cover.type = 'checkbox';
       cover.className = PRESS;
       cover.tabIndex = -1;
-      cover.setAttribute('switch', '');
       cover.setAttribute('aria-hidden', 'true');
-      cover.style.cssText = `position:absolute;margin:0;top:0;left:${-WIDE * 0.15}px;width:${WIDE}px;height:100%;opacity:.01;direction:ltr;touch-action:inherit;-webkit-touch-callout:none`;
+      cover.style.cssText =
+        'position:absolute;margin:0;inset:0;width:100%;height:100%;opacity:0;appearance:none;-webkit-appearance:none;touch-action:inherit;-webkit-touch-callout:none';
       return cover;
     },
-    tick(kind) {
-      if (!held) return void tick(kind);
-      if (timer || due || !allowed) return;
-      const wait = SETTLE_MS - (performance.now() - since);
-      if (wait > 0) timer = window.setTimeout(flip, wait);
-      else flip();
-    },
-    get listening() {
-      return held !== null && performance.now() - since > SETTLE_MS;
+    release(on) {
+      const input = held;
+      held = null;
+      if (!on || !input || !allowed) return false;
+      input.style.appearance = input.style.webkitAppearance = 'auto';
+      input.setAttribute('switch', '');
+      setTimeout(() => {
+        input.removeAttribute('switch');
+        input.style.appearance = input.style.webkitAppearance = 'none';
+      }, 100);
+      return true;
     },
   };
 }

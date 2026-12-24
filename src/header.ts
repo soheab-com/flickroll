@@ -57,8 +57,12 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   const names = make('div', 'flk-header-names');
   // A tap on the title goes back to the top, like on a phone.
   names.addEventListener('click', () => {
-    if (scroller.scrollTop > 1) tick();
-    scroller.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' });
+    const past = passed();
+    if (past > 1) tick();
+    scroller.scrollTo({
+      top: Math.max(0, scroller.scrollTop - Math.max(0, past)),
+      behavior: reducedMotion() ? 'instant' : 'smooth',
+    });
   });
   const title = Object.assign(make('h1'), { textContent: options.title });
   const detail = make('p');
@@ -137,11 +141,16 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   // Scrolling ----------------------------------------------------------------------------------------------------------
   const away = new AbortController();
   const scroller = scrollerOf(element);
-  let last = scroller.scrollTop;
+  /** How far the start of the library has scrolled away. There may be something else above it on the page. */
+  function passed() {
+    const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+    return top - host.getBoundingClientRect().top;
+  }
+  let last = Math.max(0, passed());
   let turned = last;
   let down = false;
   function follow() {
-    const y = Math.max(0, scroller.scrollTop);
+    const y = Math.max(0, passed());
     if (y > last !== down) {
       down = y > last;
       turned = last;

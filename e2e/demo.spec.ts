@@ -137,3 +137,42 @@ test('settings and share links are kept', async ({ page }) => {
   await page.getByRole('link', { name: 'View' }).tap();
   await expect(page.locator('.stack a')).toHaveCount(2);
 });
+
+test('the roll keeps its place and colour through a reload, from the first frame', async ({ page }) => {
+  await start(page, 'glass', true);
+  // The colour at the top of the screen in every frame.
+  await page.addInitScript(() => {
+    const seen = new Set<string>();
+    Object.assign(window, { seen });
+    const look = () => {
+      const top = document.querySelector('.start-top') ?? document.body;
+      if (top) seen.add(getComputedStyle(top).backgroundColor);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto(at(''));
+  const roll = page.locator('.start-roll');
+  await expect(roll).toBeVisible();
+  const finger = await touch(page);
+  await finger.swipe([330, 200], [40, 200], 8, 12);
+  await page.waitForTimeout(1500);
+  const place = () => roll.evaluate((element) => Math.round(element.scrollLeft));
+  const color = () => page.locator('.start-top').evaluate((element) => getComputedStyle(element).backgroundColor);
+  const before = [await place(), await color()];
+  expect(before[0]).toBeGreaterThan(100);
+  await page.reload();
+  await page.waitForTimeout(900);
+  expect([await place(), await color()]).toEqual(before);
+  expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual([before[1]]);
+  // Also after a visit to the library.
+  await page.getByRole('link', { name: 'Open the library' }).tap();
+  await expect(page.locator('.flk-header h1')).toHaveText('Library');
+  await page.goBack();
+  await expect(roll).toBeVisible();
+  expect([await place(), await color()]).toEqual(before);
+  await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
+    'href',
+    /github\.com\/soheab-com\/flickroll$/,
+  );
+});

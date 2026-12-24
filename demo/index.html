@@ -34,6 +34,16 @@
       root.style.colorScheme = theme;
     }
   } catch {}
+  // And on the first page the colour the roll had.
+  try {
+    const roll = JSON.parse(sessionStorage.getItem('flickroll-demo:roll'));
+    if (roll && location.hash.length < 3 && /^rgb\([\d ]+\)$/.test(roll.color)) {
+      const style = document.createElement('style');
+      style.id = 'first-paint';
+      style.textContent = `html,body{background:${roll.color}!important}#page{background:linear-gradient(${roll.color} ${Number(roll.height)}px,var(--surface) 0)!important}`;
+      document.head.append(style);
+    }
+  } catch {}
 </script>
 <link rel="stylesheet" href="style.css">
 </head>

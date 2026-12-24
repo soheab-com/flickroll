@@ -3,7 +3,17 @@ import { reducedMotion, tick } from '../src/index.js';
 import { live } from './data.js';
 import { change, look, onLook } from './look.js';
 import photos from './photos.json';
-import { el, icon } from './ui.js';
+import { el, github, icon, REPO } from './ui.js';
+
+// Where the roll was, for a reload. index.html reads it too, to have the colour before anything else is there.
+const ROLL = 'flickroll-demo:roll';
+function recall() {
+  try {
+    return JSON.parse(sessionStorage.getItem(ROLL)) ?? {};
+  } catch {
+    return {};
+  }
+}
 
 const SHOWN = [
   'coast-01',
@@ -63,6 +73,7 @@ export function startPage({ page, state, lookSheet, paint, open }) {
       ${go('#/albums', 'eye', 'Public albums', 'What visitors see')}
       ${go('#/albums/night', 'lock', 'A locked album', 'Any password works, and “wrong” shows the error')}
       <button class="row" type="button">${icon('lightbulb')}<span class="grow">Appearance<small>Colours, glass, movement, light and dark</small></span>${icon('chevron-right').replace('"i"', '"i go"')}</button>
+      <a class="row" href="${REPO}" target="_blank" rel="noopener">${github}<span class="grow">GitHub<small>The code of Flickroll and of this demo</small></span>${icon('chevron-right').replace('"i"', '"i go"')}</a>
     </div></section>
     <section class="block"><h2>Things to try</h2><dl class="start-tips">${tips.map(([what, how]) => `<div><dt>${what}</dt><dd>${how}</dd></div>`).join('')}</dl></section>
     <section class="block start-credits"><h2>Pictures</h2><p></p></section></main>`);
@@ -84,6 +95,12 @@ export function startPage({ page, state, lookSheet, paint, open }) {
   pick();
   onLook(() => root.isConnected && pick());
 
+  function wear(hex) {
+    const { pale, color } = shade(hex);
+    top.style.setProperty('--shade', color);
+    top.classList.toggle('pale', pale);
+    return color;
+  }
   const here = new Set(live().map(({ id }) => id));
   const frames = SHOWN.filter((id) => here.has(id)).map((id) => photos.find((photo) => photo.id === id));
   let dragged = false;
@@ -97,8 +114,22 @@ export function startPage({ page, state, lookSheet, paint, open }) {
     return button;
   });
   roll.append(...prints);
+  const was = recall();
+  const start = Math.max(
+    0,
+    frames.findIndex(({ id }) => id === was.id),
+  );
+  // Before it's on the page, or it would fade in from another colour.
+  if (frames.length) wear(frames[start].color);
   page.replaceChildren(root);
+  document.querySelector('#first-paint')?.remove();
   if (!prints.length) return;
+  if (was.id === frames[start].id) {
+    const print = prints[start];
+    const centred = print.offsetLeft - roll.offsetLeft + (print.offsetWidth - roll.clientWidth) / 2;
+    // The same place, unless the screen has another size now.
+    roll.scrollLeft = Math.abs(was.left - centred) < (print.offsetWidth + roll.clientWidth) / 2 ? was.left : centred;
+  }
 
   const away = new AbortController();
   const { signal } = away;
@@ -109,14 +140,24 @@ export function startPage({ page, state, lookSheet, paint, open }) {
     if (at < 0 || at === middle) return;
     if (middle >= 0) tick();
     middle = at;
-    const { pale, color } = shade(frames[at].color);
-    top.style.setProperty('--shade', color);
-    top.classList.toggle('pale', pale);
+    const color = wear(frames[at].color);
+    keep();
     // Only while it reaches the top of the screen, where the phone's own bar takes its colour.
     if (scrollY < top.offsetHeight) paint(color);
   }
+  function keep() {
+    if (middle < 0) return;
+    const color = top.style.getPropertyValue('--shade');
+    const place = { id: frames[middle].id, left: roll.scrollLeft, color, height: top.offsetHeight };
+    try {
+      sessionStorage.setItem(ROLL, JSON.stringify(place));
+    } catch {
+      // Then it starts at the beginning again.
+    }
+  }
+  addEventListener('pagehide', keep, { signal });
   // The word is squeezed by the speed of the roll, and springs back.
-  let seen = 0;
+  let seen = roll.scrollLeft;
   let speed = 0;
   let rush = 0;
   let pull = 0;
@@ -174,6 +215,7 @@ export function startPage({ page, state, lookSheet, paint, open }) {
     { signal },
   );
   state.leave = () => {
+    keep();
     away.abort();
     cancelAnimationFrame(frame);
   };

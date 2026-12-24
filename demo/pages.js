@@ -2,7 +2,7 @@
 import { icons, mountGrid, mountHeader, openViewer, setHaptics } from '../src/index.js';
 import { albums, bytes, library, live, log, mark, photo, save, startOver, store } from './data.js';
 import { change } from './look.js';
-import { el, icon, toast } from './ui.js';
+import { el, github, icon, REPO, toast } from './ui.js';
 
 const day = 864e5;
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
@@ -396,6 +396,13 @@ export const pages = [
       };
       const home = row({ tag: 'button', lead: icon2('images'), name: 'About Flickroll', detail: 'The start page' });
       home.onclick = () => go('#/');
+      const code = row({
+        tag: 'a',
+        lead: el(github),
+        name: 'GitHub',
+        detail: 'The code of Flickroll and of this demo',
+      });
+      Object.assign(code, { href: REPO, target: '_blank', rel: 'noopener' });
       main.append(
         block('', [appearance, haptics]),
         block('Library', [
@@ -403,7 +410,7 @@ export const pages = [
           pref('confirm', 'Ask before deleting', 'Deleted files stay in the trash for 30 days'),
           pref('details', 'Details beside a picture', 'On wide screens'),
         ]),
-        block('Demo', [home, again]),
+        block('Demo', [home, code, again]),
         el('<div class="foot">Everything here stays in your browser.</div>'),
       );
     },

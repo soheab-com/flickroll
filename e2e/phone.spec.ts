@@ -149,3 +149,57 @@ test('a link that ticks on an iPhone is still followed, once', async ({ page }) 
   await page.waitForTimeout(100);
   await expect(page).toHaveURL(/#there$/);
 });
+
+test('holding a picture and sliding through its menu ticks, and the page stays put', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
+  });
+  await page.goto('/examples/?menu');
+  await page.getByText('Album 2', { exact: true }).tap();
+  await page.evaluate(() => scrollTo(0, 200));
+  await page.waitForTimeout(400);
+  const finger = await touch(page);
+  const tile = page.locator('.sbx-tile[data-index="7"]');
+  const box = (await tile.boundingBox())!;
+  const from = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  const left = () => tile.locator('.sbx-press').evaluate((element) => Number.parseFloat(element.style.left));
+  await finger.down(from);
+  const start = await left();
+  await page.waitForTimeout(700);
+  // It moved to have its other half under the finger, for the hold.
+  const held = await left();
+  expect(Math.abs(held - start)).toBeGreaterThan(2000);
+  const choice = (await page.getByRole('menuitem', { name: 'Say 1' }).boundingBox())!;
+  await finger.move([from], [[choice.x + 40, choice.y + choice.height / 2]], 12);
+  // And back again, for the choice.
+  expect(Math.abs((await left()) - held)).toBeGreaterThan(2000);
+  expect(await page.evaluate(() => scrollY)).toBe(200);
+  await finger.up();
+  await expect(page).toHaveTitle('p8');
+  await expect(page.locator('.sbx-viewer')).toHaveCount(0);
+  await page.waitForTimeout(400);
+
+  // A swipe still scrolls, and the switches stay.
+  await finger.swipe([200, 600], [200, 300]);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(350);
+  await expect(page.locator('.sbx-press')).not.toHaveCount(0);
+});
+
+test('pictures drop their switches when those keep the page from scrolling', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
+  });
+  await page.goto('/examples/?menu');
+  await page.getByText('Album 2', { exact: true }).tap();
+  await expect(page.locator('.sbx-press')).not.toHaveCount(0);
+  await page.addStyleTag({ content: '.sbx-press { touch-action: none !important; }' });
+  const finger = await touch(page);
+  await finger.swipe([200, 600], [200, 300], 8, 10);
+  await expect(page.locator('.sbx-press')).toHaveCount(0);
+  await finger.swipe([200, 600], [200, 300]);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(100);
+});

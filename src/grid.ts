@@ -1,6 +1,6 @@
 import { dateMarks, nameOf } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
-import { listenForTaps, tick } from './haptics.js';
+import { listenForTaps, pressTicks, tick } from './haptics.js';
 import { between, type Layout, nearest, neighbour, rows, squares } from './layout.js';
 import { aimMenu, openMenu, pickAimed } from './menu.js';
 import { clamp, createSprings, mix, reducedMotion, rubberBand, type SpringOptions, springEasing } from './spring.js';
@@ -67,6 +67,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   const scroller = scrollerOf(root);
   const away = new AbortController();
   const { signal } = away;
+  const press = pressTicks(root, () => scroller, signal);
 
   let items = options.items;
   let shape: Shape = options.shape ?? 'square';
@@ -142,6 +143,8 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       badge.append(mark);
       tile.append(badge);
     }
+    const cover = options.selectable || options.menu ? press.cover() : null;
+    if (cover) tile.append(cover);
     if (options.selectable) tile.append(make('span', 'sbx-check', icons.check));
     decorate(tile, index);
     return tile;
@@ -476,10 +479,32 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     },
     { passive: false, signal },
   );
-  root.addEventListener('touchmove', (event) => (drag?.live || drag?.menu) && event.preventDefault(), {
-    passive: false,
-    signal,
-  });
+  root.addEventListener(
+    'touchmove',
+    (event) => {
+      if (!(drag?.live || drag?.menu)) return;
+      if (!press.listening) return event.preventDefault();
+      // The browser may still take this for scrolling and end the pointer events, though nothing can scroll now.
+      still(true);
+      slide(event.touches[0]!.clientX, event.touches[0]!.clientY);
+    },
+    { passive: false, signal },
+  );
+  root.addEventListener('touchend', () => stilled !== null && letGo(), { signal });
+  root.addEventListener('touchcancel', () => stilled !== null && stopDrag(), { signal });
+  /** Keep the page where it is while a finger does something else, when its moves can't be cancelled. */
+  let stilled: string | null = null;
+  function still(on: boolean) {
+    if (on === (stilled !== null)) return;
+    const { style } = scroller as HTMLElement;
+    if (on) {
+      stilled = style.overflow;
+      style.overflow = 'hidden';
+    } else {
+      style.overflow = stilled!;
+      stilled = null;
+    }
+  }
   function pinchTo(event: TouchEvent) {
     if (event.touches.length !== 2 || !opened) return;
     event.preventDefault();
@@ -566,7 +591,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   function change(next: Set<string>) {
     if (next.size === selected.size && [...next].every((id) => selected.has(id))) return;
     selected = next;
-    tick();
+    press.tick();
     restyle();
     tell();
   }
@@ -627,6 +652,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   let creeping = 0;
   let swallow = false;
   function stopDrag() {
+    still(false);
     clearTimeout(holding);
     cancelAnimationFrame(creeping);
     drag?.box?.remove();
@@ -658,8 +684,9 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       if (!drag.touch || selecting) return;
       holding = window.setTimeout(() => {
         if (!drag) return;
-        tick('medium');
+        press.tick('medium');
         swallow = true;
+        if (press.listening) still(true);
         if (options.menu) {
           drag.menu = true;
           offer(from);
@@ -691,6 +718,27 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     }
     change(next);
   }
+  function slide(clientX: number, clientY: number) {
+    // Hold, slide to a choice, let go.
+    if (drag?.menu) return void aimMenu(clientX, clientY, press.tick);
+    follow(clientX, clientY);
+    cancelAnimationFrame(creeping);
+    const edge = 90;
+    const speed = clientY > innerHeight - edge ? 9 : clientY < edge + 20 ? -9 : 0;
+    if (!speed) return;
+    const creep = () => {
+      if (!drag?.live) return;
+      scroller.scrollTop += speed;
+      follow(clientX, clientY);
+      creeping = requestAnimationFrame(creep);
+    };
+    creeping = requestAnimationFrame(creep);
+  }
+  function letGo() {
+    const menu = drag?.menu;
+    stopDrag();
+    if (menu) pickAimed();
+  }
   addEventListener(
     'pointermove',
     (event) => {
@@ -698,8 +746,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
       if (drag.menu) {
-        // Hold, slide to a choice, let go.
-        aimMenu(event.clientX, event.clientY);
+        slide(event.clientX, event.clientY);
         return;
       }
       if (!drag.live) {
@@ -716,31 +763,19 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         }
         if (!selecting) select(true);
       }
-      follow(event.clientX, event.clientY);
-      cancelAnimationFrame(creeping);
-      const edge = 90;
-      const speed = event.clientY > innerHeight - edge ? 9 : event.clientY < edge + 20 ? -9 : 0;
-      if (!speed) return;
-      const creep = () => {
-        if (!drag?.live) return;
-        scroller.scrollTop += speed;
-        follow(event.clientX, event.clientY);
-        creeping = requestAnimationFrame(creep);
-      };
-      creeping = requestAnimationFrame(creep);
+      slide(event.clientX, event.clientY);
     },
     { signal },
   );
   addEventListener(
     'pointerup',
     (event) => {
-      const menu = drag?.menu && event.pointerId === drag.id;
-      stopDrag();
-      if (menu) pickAimed();
+      if (event.pointerId === drag?.id) letGo();
+      else stopDrag();
     },
     { signal },
   );
-  addEventListener('pointercancel', stopDrag, { signal });
+  addEventListener('pointercancel', () => stilled === null && stopDrag(), { signal });
   root.addEventListener(
     'contextmenu',
     (event) => {

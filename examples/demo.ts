@@ -73,7 +73,10 @@ function albums(scroll = 0) {
 
 function album(number: number) {
   const header = heading(`Album ${number}`);
-  page.replaceChildren(header);
+  const chip = document.createElement('div');
+  chip.className = 'chip';
+  chip.dataset.shoeboxFixed = '';
+  page.replaceChildren(chip, header);
   scrollTo(0, 0);
   grid = mountGrid(page, {
     items,

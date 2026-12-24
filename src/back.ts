@@ -125,6 +125,7 @@ export function mountBackGesture(options: BackOptions): BackGesture {
     };
     if (style === 'slide') {
       page.style.transform = `translateX(${p * width}px)`;
+      page.style.opacity = String(NEARLY);
       clip(0, p > 0.001 ? 38 * Math.min(1, p * 8) : 0);
       layer.style.transform = `translateX(${(p - 1) * width * 0.28}px)`;
       shade.style.opacity = String((1 - p) * 0.22);
@@ -132,12 +133,16 @@ export function mountBackGesture(options: BackOptions): BackGesture {
       const shrink = 1 - 0.1 * Math.min(1, p) - 0.05 * gone;
       const shift = sign * (width * 0.05 * Math.min(1, p) - 8 * p) + sign * gone * width * 0.35;
       page.style.transform = `translate(${shift}px,${clamp(finger * 0.05, -24, 24) * p}px) scale(${shrink})`;
-      page.style.opacity = String(1 - Math.min(1, gone * 1.4));
+      page.style.opacity = String(Math.min(NEARLY, 1 - Math.min(1, gone * 1.4)));
       clip(0, 36 * Math.min(1, p * 3));
       layer.style.transform = `translateX(${-sign * (1 - gone) * 48 * Math.min(1, 1.6 - p)}px) scale(${0.94 + 0.06 * gone})`;
       shade.style.opacity = String((1 - gone) * 0.28);
     }
   }
+
+  // Chromium takes a page with blurred glass on it for fully opaque and leaves its rounded corners black. A page that is
+  // a hair short of opaque is drawn properly.
+  const NEARLY = 0.999;
 
   function begin(): boolean {
     const preview = options.preview();

@@ -1,6 +1,7 @@
 import { dateMarks, nameOf } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
 import { between, type Layout, nearest, neighbour, rows, squares } from './layout.js';
+import { closeMenu, openMenu } from './menu.js';
 import { clamp, createSprings, mix, reducedMotion, rubberBand, type SpringOptions, springEasing } from './spring.js';
 import { toss } from './toss.js';
 import type { GridOptions, Photo, Shape } from './types.js';
@@ -46,6 +47,8 @@ export interface Grid<T extends Photo> {
   rectOf(index: number): DOMRect | null;
   /** Leave a hole where a picture was, while the viewer shows it. */
   hide(index: number | null): void;
+  /** Draw items again after something about them changed, such as their badge. */
+  redraw(ids: Iterable<string>): void;
   /** Throw pictures into a button, such as the bin. Give the grid its new items when this is done. */
   toss(ids: Iterable<string>, into: HTMLElement): Promise<void>;
   /** Scroll just enough to have a picture in view. */
@@ -131,9 +134,10 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       time.textContent = item.duration;
       tile.append(time);
     }
-    if (item.badge) {
+    const mark = item.badge?.();
+    if (mark) {
       const badge = make('span', 'sbx-badge');
-      badge.append(item.badge());
+      badge.append(mark);
       tile.append(badge);
     }
     if (options.selectable) tile.append(make('span', 'sbx-check', icons.check));
@@ -469,7 +473,10 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     },
     { passive: false, signal },
   );
-  root.addEventListener('touchmove', (event) => drag?.live && event.preventDefault(), { passive: false, signal });
+  root.addEventListener('touchmove', (event) => (drag?.live || drag?.menu) && event.preventDefault(), {
+    passive: false,
+    signal,
+  });
   function pinchTo(event: TouchEvent) {
     if (event.touches.length !== 2 || !opened) return;
     event.preventDefault();
@@ -560,6 +567,43 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     tell();
   }
 
+  function startPainting() {
+    if (!drag) return;
+    select(true);
+    Object.assign(drag, { live: true, on: true, base: new Set() });
+    paintRange(drag.from, drag.from, true, new Set());
+  }
+  /** Lift a picture out of the grid and show what can be done with it. */
+  function offer(index: number, spot: 'beside' | { x: number; y: number } = 'beside') {
+    const item = items[index];
+    const tile = layer.tiles.get(index);
+    if (!item || !tile || !options.menu) return;
+    const many = selecting && selected.has(item.id);
+    const chosen = many ? items.filter(({ id }) => selected.has(id)) : [item];
+    const { menu } = options;
+    const { transform } = tile.style;
+    if (spot === 'beside') {
+      tile.classList.add('sbx-lifted');
+      // After its place, so it grows where it is. At the edge of the screen it leans inwards.
+      const box = layer.layout.boxes[index]!;
+      const lean = box.x < 2 ? 1 : box.x + box.w > width - 2 ? -1 : 0;
+      tile.style.transform = `${transform} translateX(${lean * box.w * 0.035 + lean * 6}px) scale(1.07)`;
+      root.classList.add('sbx-lifting');
+    }
+    openMenu(
+      tile,
+      many ? `${chosen.length} selected` : (item.alt ?? item.id),
+      look,
+      () => menu(chosen, tile),
+      () => {
+        tile.classList.remove('sbx-lifted');
+        tile.style.transform = transform;
+        root.classList.remove('sbx-lifting');
+      },
+      spot,
+    );
+  }
+
   interface Drag {
     x: number;
     y: number;
@@ -570,6 +614,8 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     on: boolean;
     base: ReadonlySet<string>;
     live: boolean;
+    /** The menu is open under this finger. */
+    menu?: boolean;
     box?: HTMLElement;
   }
   let drag: Drag | null = null;
@@ -592,7 +638,8 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     (event) => {
       swallow = false;
       const from = indexOf(event.target);
-      if (!options.selectable || event.button || from < 0 || !event.isPrimary) return;
+      if (!(options.selectable || options.menu) || event.button || from < 0 || !event.isPrimary) return;
+      if (!options.selectable && event.pointerType === 'mouse') return;
       drag = {
         x: event.clientX,
         y: event.clientY,
@@ -609,9 +656,10 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         if (!drag) return;
         navigator.vibrate?.(10);
         swallow = true;
-        select(true);
-        Object.assign(drag, { live: true, on: true, base: new Set() });
-        paintRange(from, from, true, new Set());
+        if (options.menu) {
+          drag.menu = true;
+          offer(from);
+        } else startPainting();
       }, HOLD_MS);
     },
     { signal },
@@ -645,6 +693,13 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       if (!drag || event.pointerId !== drag.id) return;
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
+      if (drag.menu) {
+        // Moving on after holding means selecting after all.
+        if (Math.hypot(dx, dy) < 24) return;
+        drag.menu = false;
+        closeMenu();
+        startPainting();
+      }
       if (!drag.live) {
         if (Math.hypot(dx, dy) < SLOP) return;
         clearTimeout(holding);
@@ -679,7 +734,17 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   root.addEventListener(
     'contextmenu',
     (event) => {
-      if (options.selectable && matchMedia('(pointer: coarse)').matches) event.preventDefault();
+      const index = indexOf(event.target);
+      if (index < 0 || !(options.selectable || options.menu)) return;
+      const mouse = (event as PointerEvent).pointerType === 'mouse';
+      if (!options.menu) {
+        if (!mouse) event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      // A finger has already got the menu by holding. The menu key has no place of its own.
+      if (mouse) offer(index, { x: event.clientX, y: event.clientY });
+      else if (!drag && !document.querySelector('.sbx-menu.sbx-shown')) offer(index);
     },
     { signal },
   );
@@ -875,6 +940,16 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         tile.classList.add('sbx-away');
       }
       await toss(things, into);
+    },
+    redraw(ids) {
+      const changed = new Set(ids);
+      for (const [index, tile] of layer.tiles) {
+        if (!changed.has(items[index]!.id)) continue;
+        const fresh = createTile(index, true);
+        put(fresh, index, layer.layout);
+        tile.replaceWith(fresh);
+        layer.tiles.set(index, fresh);
+      }
     },
     hide(index) {
       hidden = index;

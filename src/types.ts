@@ -1,3 +1,4 @@
+import type { MenuSection } from './menu.js';
 import type { SpringOptions } from './spring.js';
 
 export interface Photo {
@@ -35,7 +36,7 @@ export interface Photo {
   /** Shown in the corner, such as "0:14". */
   duration?: string;
   /** An element shown in the other corner, such as a lock. Called for each tile. */
-  badge?: () => Element;
+  badge?: () => Element | null;
   /** Draw something else than a picture, such as a document. Called for the grid and the viewer. */
   render?: (place: 'grid' | 'viewer') => Element;
 }
@@ -66,6 +67,11 @@ export interface GridOptions<T extends Photo> {
   step?: number;
   selectable?: boolean;
   /**
+   * What holding a picture or right-clicking it offers. It gets the whole selection when the picture is part of one.
+   * Without this, holding starts a selection right away. With it, hold and then move to select.
+   */
+  menu?: (items: T[], tile: HTMLElement) => MenuSection[];
+  /**
    * Say where a new day, week, month or year begins. Which one depends on how far it's zoomed out. Only shown while the
    * items are in order of `date`.
    */
@@ -84,6 +90,10 @@ export interface ViewerAction<T extends Photo> {
   icon: string;
   /** Which group of the toolbar. Defaults to `middle`. */
   place?: 'start' | 'middle' | 'end';
+  /** For something that is on or off, such as a favourite. Its icon fills when it's on. */
+  on?: (item: T) => boolean;
+  /** A key that does the same, such as `f` or `Delete`. */
+  key?: string;
   run: (
     item: T,
     viewer: {
@@ -112,6 +122,8 @@ export interface ViewerOptions<T extends Photo> {
   /** Show the details beside the picture from the start on wide screens. */
   infoOpen?: boolean;
   actions?: readonly ViewerAction<T>[];
+  /** What holding the picture or right-clicking it offers. Files keep the browser's own menu, for copying text. */
+  menu?: (item: T) => MenuSection[];
   spring?: SpringOptions;
   /**
    * Allow pictures, GIFs and documents to float over other apps, like a video. Off by default. Start it with

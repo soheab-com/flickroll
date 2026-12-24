@@ -40,6 +40,10 @@
   .sbx-tile[aria-pressed=true] .sbx-check svg { opacity: 1; }
   .sbx-tile[aria-pressed=true] { background: #fff !important; }
   .sbx-tile[aria-pressed=true] .sbx-face { opacity: .72; }
+  .sbx-lifting .sbx-tile { transition: opacity .2s; }
+  .sbx-lifting .sbx-tile:not(.sbx-lifted) { opacity: .38; }
+  .sbx-tile.sbx-lifted { z-index: 3; border-radius: 14px; box-shadow: 0 10px 34px rgb(0 0 0 / .34); transition: transform var(--_move), border-radius .2s; }
+  .sbx-lifting { overflow: visible; }
   .sbx-marquee { position: absolute; z-index: 2; left: 0; top: 0; border: 1.5px solid var(--_accent); border-radius: 4px; background: color-mix(in srgb, var(--_accent) 16%, transparent); box-sizing: border-box; pointer-events: none; }
 
   .sbx-grid[data-look=material] { border-radius: 28px; }
@@ -79,6 +83,10 @@
   .sbx-group { display: flex; border-radius: 25px; pointer-events: auto; }
   .sbx-group .sbx-button { width: 50px; height: 50px; border-radius: 25px; }
   .sbx-middle { padding: 0 6px; }
+  .sbx-toggle svg { transition: fill .15s; }
+  .sbx-toggle[aria-pressed=true] { color: var(--sbx-favourite, light-dark(#e0245e, #ff5c8a)); }
+  .sbx-toggle[aria-pressed=true] svg { fill: currentColor; }
+  .sbx-slide { -webkit-touch-callout: none; }
   .sbx-start:only-child { margin: 0 auto; }
   .sbx-step { position: absolute; top: calc(50% - 24px); width: 48px; height: 48px; border-radius: 24px; display: none; }
   .sbx-step[hidden] { display: none !important; }
@@ -156,7 +164,8 @@
   /* Dates in the grid */
   .sbx-date { position: absolute; z-index: 1; left: 0; top: 0; margin: 6px; padding: 4px 11px; border-radius: 14px; font-size: 13px; font-weight: 640; line-height: 1.4; white-space: nowrap; color: #fff; background: rgb(24 24 28 / .42); -webkit-backdrop-filter: blur(8px) saturate(1.5); backdrop-filter: blur(8px) saturate(1.5); pointer-events: none; }
   [data-look=material] .sbx-date { -webkit-backdrop-filter: none; backdrop-filter: none; margin: 8px; border-radius: 10px; background: var(--sbx-bar, var(--_raised)); color: var(--sbx-on-bar, var(--_ink)); }
-  .sbx-selecting .sbx-date { opacity: .35; }
+  .sbx-date { transition: opacity .2s; }
+  .sbx-selecting .sbx-date { opacity: 0; }
 
   /* Reading */
   .sbx-reading { overflow: hidden; border-radius: 18px 18px 0 0; }

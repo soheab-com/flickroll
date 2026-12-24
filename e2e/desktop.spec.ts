@@ -56,3 +56,19 @@ test('details open beside the picture', async ({ page }) => {
   const picture = (await page.locator('.sbx-slide.sbx-current').boundingBox())!;
   expect(picture.x + picture.width).toBeLessThan(info.x);
 });
+
+test('right-click offers the menu, for the whole selection when there is one', async ({ page }) => {
+  await page.goto('/examples/?menu');
+  await page.getByText('Album 2', { exact: true }).click();
+  const tile = (index: number) => page.locator(`.sbx-tile[data-index="${index}"]`);
+  await tile(3).click({ button: 'right' });
+  await page.waitForTimeout(300);
+  await page.getByRole('menuitem', { name: 'Say 1' }).click();
+  await expect(page).toHaveTitle('p4');
+  await tile(1).click({ modifiers: ['Control'] });
+  await tile(2).click({ modifiers: ['Control'] });
+  await tile(2).click({ button: 'right' });
+  await page.waitForTimeout(300);
+  await page.getByRole('menuitem', { name: 'Say 2' }).click();
+  await expect(page).toHaveTitle('p2,p3');
+});

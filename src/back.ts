@@ -222,6 +222,11 @@ export function mountBackGesture(options: BackOptions): BackGesture {
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
       if (!live) {
+        // Something on the page is already using this finger, such as selecting pictures.
+        if (event.defaultPrevented || options.enabled?.(start.target) === false) {
+          start = null;
+          return;
+        }
         if (event.touches.length > 1 || (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx))) {
           start = null;
           return;

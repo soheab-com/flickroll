@@ -21,6 +21,10 @@ export const icons = {
   bin: drawing(
     '<g class="sbx-lid"><path d="M4 6.500h16"/><path d="M9 6.500V5a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 5v1.500"/></g><path d="m6 6.500.8 12a2 2 0 0 0 2 1.900h6.400a2 2 0 0 0 2-1.900l.8-12M10 11v5M14 11v5"/>',
   ),
+  heart: drawing(
+    '<path d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.400 12 20 12 20z"/>',
+  ),
+  star: drawing('<path d="m12 4 2.500 5.100 5.600.8-4 4 .9 5.600-5-2.700-5 2.700.9-5.600-4-4 5.600-.8z"/>'),
   info: drawing('<circle cx="12" cy="12" r="9.5"/><path d="M12 11.5v5M12 7.6v.1"/>'),
   pause:
     '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.4" height="14" rx="1.2"/><rect x="13.6" y="5" width="4.4" height="14" rx="1.2"/></svg>',

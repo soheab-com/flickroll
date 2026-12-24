@@ -25,6 +25,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - Pinch, or Ctrl and the wheel: pictures follow your fingers and blend into the next size. The page itself never zooms.
 - Squares, or whole pictures in rows.
 - Select by holding, swiping across, dragging a box, or with Shift, Ctrl and Command.
+- Holding a picture lifts it and opens your `menu`; right-clicking opens it at the pointer. Hold and move on to select instead.
 - Only pictures near the screen exist, so thousands are fine.
 
 **Viewer**
@@ -51,6 +52,9 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - A tap on the title goes back to the top.
 - Filters add up. Their menus show how many pictures each choice leaves and stay open while you choose. The row steps aside when you scroll down.
 - `readQuery` turns a sentence such as "videos from last month over 5 mb" into filters, a date and a size, and hands back the words it didn't use. English only for now.
+
+**Remembering**
+- `recallPlace` and `keepPlace` bring someone back after a reload: the same picture at the top, zoom, filters, sort, and the picture that was open. The grid also keeps its place when a phone is turned.
 
 **Going back**
 - `mountBackGesture` adds a swipe back to any page, from anywhere on it. `slide` is how iPhones do it, `predictive` is Android's, with the shrinking page and the arrow.
@@ -114,6 +118,7 @@ Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-ra
 | `src/grid.ts` | Tiles, zooming, selecting, keyboard |
 | `src/viewer.ts` | The viewer: gestures, details, filmstrip |
 | `src/toss.ts` | Falling into the bin |
+| `src/memory.ts` | The place to come back to after a reload |
 | `src/film.ts` | The strip of small pictures under the viewer |
 | `src/player.ts`, `src/gif.ts` | Video and GIF players, their controls, and reading GIF files |
 | `src/header.ts`, `src/filters.ts`, `src/menu.ts` | The top of a library |

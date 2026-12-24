@@ -116,6 +116,15 @@ function albums(scroll = 0) {
   scrollTo(0, scroll);
 }
 
+const loved = new Set<string>();
+for (const item of items)
+  item.badge = () => {
+    if (!loved.has(item.id)) return null;
+    const mark = document.createElement('span');
+    mark.className = 'loved';
+    mark.innerHTML = icons.heart;
+    return mark;
+  };
 const PLACE = 'demo-place';
 function album(number: number, back = false) {
   const place = back ? recallPlace(PLACE) : null;
@@ -160,7 +169,34 @@ function album(number: number, back = false) {
       onIndex: (_, item) => keeper.opened(item.id),
       onClose: () => keeper.opened(null),
       look,
+      ...(query.has('menu') && {
+        menu: (item: Photo) => [
+          {
+            many: false,
+            choices: [
+              {
+                label: 'Say this',
+                closes: true,
+                pick: () => {
+                  document.title = item.id;
+                },
+              },
+            ],
+          },
+        ],
+      }),
       actions: [
+        {
+          id: 'love',
+          label: 'Favourite',
+          icon: icons.heart,
+          key: 'f',
+          on: (item) => loved.has(item.id),
+          run: (item) => {
+            if (!loved.delete(item.id)) loved.add(item.id);
+            grid?.redraw([item.id]);
+          },
+        },
         {
           id: 'delete',
           label: 'Delete',
@@ -187,6 +223,22 @@ function album(number: number, back = false) {
     ...(place && { step: place.step, shape: place.shape }),
     look,
     selectable: true,
+    ...(query.has('menu') && {
+      menu: (chosen: Photo[]) => [
+        {
+          many: false,
+          choices: [
+            {
+              label: `Say ${chosen.length}`,
+              closes: true,
+              pick: () => {
+                document.title = chosen.map(({ id }) => id).join();
+              },
+            },
+          ],
+        },
+      ],
+    }),
     dates: query.has('dates') ? { locale: 'en-GB' } : false,
     onSelect: ({ selecting, items: chosen }) => {
       select.textContent = selecting ? `Done (${chosen.length})` : 'Select';

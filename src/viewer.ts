@@ -3,6 +3,7 @@ import { icons, make } from './dom.js';
 import { createFilm } from './film.js';
 import { canFloat, createFloater, type Source } from './float.js';
 import type { Grid } from './grid.js';
+import { openMenu } from './menu.js';
 import { createControls, createPlayer, type Player, playable } from './player.js';
 import {
   clamp,
@@ -10,13 +11,14 @@ import {
   createTracker,
   mix,
   type Point,
+  reducedMotion,
   rubberBand,
   type SpringOptions,
   soften,
   springEasing,
 } from './spring.js';
 import { toss } from './toss.js';
-import type { DocumentView, Photo, ViewerOptions } from './types.js';
+import type { DocumentView, Photo, ViewerAction, ViewerOptions } from './types.js';
 
 const SLOP = 7;
 const GAP = 28;
@@ -48,6 +50,8 @@ export interface Viewer {
   toggleInfo(open?: boolean): void;
   /** Let the current picture, GIF, video or document float over other apps. Call it straight from a tap. */
   float(): Promise<boolean>;
+  /** Take the current item away, into a button. The same as `remove` for an action. */
+  remove(commit: () => void, into: HTMLElement): Promise<void>;
   /** Take over changes to the grid's items, and go to one of them if you give its id. */
   sync(id?: string): void;
   /** Draw the details of the current picture again. */
@@ -97,6 +101,21 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     ...(onCapture && { onCapture: (blob: Blob) => onCapture(blob, items[at]!) }),
   });
   const tools = make('div', 'sbx-tools');
+  const buttons = new Map<ViewerAction<T>, HTMLElement>();
+  /** Show which actions are on for this item. One that turns on gives a little jump. */
+  function restate(jump = false) {
+    const item = items[at];
+    for (const [action, made] of buttons) {
+      if (!action.on || !item) continue;
+      const on = action.on(item);
+      if (jump && on && made.getAttribute('aria-pressed') === 'false' && !reducedMotion())
+        made.firstElementChild?.animate(
+          [{ scale: 1 }, { scale: 1.45, offset: 0.35 }, { scale: 0.9, offset: 0.7 }, { scale: 1 }],
+          380,
+        );
+      made.setAttribute('aria-pressed', String(on));
+    }
+  }
   for (const place of ['start', 'middle', 'end'] as const) {
     const actions = (options.actions ?? []).filter((action) => (action.place ?? 'middle') === place);
     if (!actions.length) continue;
@@ -104,13 +123,16 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     for (const action of actions) {
       const made = button('', action.label, action.icon, () => {
         const item = items[at];
-        if (item)
-          action.run(
-            item,
-            { close: () => close(), float, canFloat: Boolean(floater), remove: (commit) => remove(commit, made) },
-            made,
-          );
+        if (!item) return;
+        action.run(
+          item,
+          { close: () => close(), float, canFloat: Boolean(floater), remove: (commit) => remove(commit, made) },
+          made,
+        );
+        restate(true);
       });
+      if (action.on) made.classList.add('sbx-toggle');
+      buttons.set(action, made);
       group.append(made);
     }
     tools.append(group);
@@ -313,6 +335,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     grid.hide(at);
     grid.reveal(at);
     refresh();
+    restate();
     const player = slides.get(at)?.player ?? null;
     controls.show(player, item);
     const view = slides.get(at)?.document;
@@ -330,6 +353,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     options.onIndex?.(at, item);
   }
   function refresh() {
+    restate(true);
     if (!options.info) return;
     details.replaceChildren(options.info(items[at]!));
     panelHeight = wide() ? 0 : panel.offsetHeight;
@@ -577,6 +601,14 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
           root.classList.add('sbx-fast');
           navigator.vibrate?.(10);
         }, 380);
+      else if (event.pointerType !== 'mouse' && fingers.size === 1 && g?.v.s === 1)
+        holding = window.setTimeout(() => {
+          if (!fingers.size || g?.moved || !offer(target, event)) return;
+          navigator.vibrate?.(10);
+          swallow = true;
+          fingers.clear();
+          g = null;
+        }, 420);
     },
     { signal },
   );
@@ -758,6 +790,24 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   }
   for (const type of ['gesturestart', 'gesturechange'])
     root.addEventListener(type, (event) => event.preventDefault(), { passive: false, signal });
+  /** The menu for the picture itself. */
+  function offer(target: Element, { clientX: x, clientY: y }: MouseEvent): boolean {
+    const item = items[at];
+    if (!options.menu || !item || closing || target.closest('.sbx-doc, button, .sbx-info, .sbx-bottom, .sbx-top'))
+      return false;
+    const { menu } = options;
+    openMenu(stage, item.alt ?? item.id, root.dataset.look ?? 'glass', () => menu(item), undefined, { x, y });
+    return true;
+  }
+  root.addEventListener(
+    'contextmenu',
+    (event) => {
+      const target = event.target as Element;
+      if ((event as PointerEvent).pointerType === 'mouse' ? offer(target, event) : !target.closest('.sbx-doc, input'))
+        event.preventDefault();
+    },
+    { signal },
+  );
   let turned = 0;
   root.addEventListener(
     'wheel',
@@ -790,6 +840,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         Escape: () => (move.now.i > 0.5 ? toggleInfo(false) : close()),
         i: () => toggleInfo(),
       };
+      for (const [action, made] of buttons) if (action.key) act[action.key] = () => made.click();
       const player = slides.get(at)?.player;
       if (
         player &&
@@ -867,6 +918,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     go,
     toggleInfo,
     float,
+    remove,
     sync,
     refresh,
     close: () => close(),

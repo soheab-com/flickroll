@@ -36,6 +36,8 @@ export function openMenu(
   look: string,
   sections: () => MenuSection[],
   closed?: () => void,
+  /** Where it opens: over its button, next to a picture, or at the pointer. */
+  spot: 'over' | 'beside' | { x: number; y: number } = 'over',
 ) {
   const again = open?.anchor === anchor;
   open?.close();
@@ -95,11 +97,31 @@ export function openMenu(
     if (focused >= 0) menu.querySelectorAll('button')[focused]?.focus();
   }
   function place() {
-    const rect = anchor.getBoundingClientRect();
+    const rect = typeof spot === 'object' ? new DOMRect(spot.x, spot.y, 0, 0) : anchor.getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = menu;
     const left = clamp(rect.right - width / 2 - rect.width / 2, 12, innerWidth - width - 12);
     const below = rect.bottom + 8 + height < innerHeight - 12 || rect.top < innerHeight / 2;
-    const top = below ? rect.top - 4 : Math.max(12, rect.bottom + 4 - height);
+    let top = below ? rect.top - 4 : Math.max(12, rect.bottom + 4 - height);
+    if (typeof spot === 'object') {
+      const right = spot.x + width + 12 < innerWidth;
+      top = clamp(spot.y, 12, Math.max(12, innerHeight - height - 12));
+      const x = right ? spot.x : Math.max(12, spot.x - width);
+      Object.assign(menu.style, { left: `${x}px`, top: `${top}px`, maxHeight: `${innerHeight - top - 12}px` });
+      menu.style.transformOrigin = `${right ? 0 : width}px ${spot.y - top}px`;
+      return;
+    }
+    if (spot === 'beside') {
+      // Below the picture, or above it when there's more room there.
+      const under = innerHeight - rect.bottom - 24;
+      const over = rect.top - 24;
+      top = height <= under || under >= over ? rect.bottom + 12 : Math.max(12, rect.top - 12 - height);
+      top = Math.min(top, Math.max(12, innerHeight - 12 - height));
+      const up = top < rect.top;
+      const x = clamp(rect.left + rect.width / 2 - width / 2, 12, innerWidth - width - 12);
+      Object.assign(menu.style, { left: `${x}px`, top: `${top}px`, maxHeight: `${innerHeight - top - 12}px` });
+      menu.style.transformOrigin = `${rect.left + rect.width / 2 - x}px ${up ? height : 0}px`;
+      return;
+    }
     Object.assign(menu.style, { left: `${left}px`, top: `${top}px`, maxHeight: `${innerHeight - top - 16}px` });
     menu.style.transformOrigin = `${rect.left + rect.width / 2 - left}px ${below ? 20 : height - 20}px`;
   }
@@ -161,7 +183,13 @@ export const redrawMenu = () => open?.draw();
  */
 export function confirmFrom(
   anchor: HTMLElement,
-  { message, action, cancel = 'Cancel', look }: { message: string; action: string; cancel?: string; look: string },
+  {
+    message,
+    action,
+    cancel = 'Cancel',
+    look,
+    spot = 'over',
+  }: { message: string; action: string; cancel?: string; look: string; spot?: Parameters<typeof openMenu>[5] },
 ): Promise<boolean> {
   return new Promise((answer) => {
     let yes = false;
@@ -187,6 +215,7 @@ export function confirmFrom(
         },
       ],
       () => answer(yes),
+      spot,
     );
   });
 }

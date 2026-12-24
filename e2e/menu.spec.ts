@@ -39,13 +39,15 @@ test('holding a picture opens its menu, and the finger can slide on to a choice'
   await expect(page).toHaveTitle('p4');
   await expect(page.locator('.sbx-menu.sbx-shown')).toHaveCount(0);
 
-  // Letting go next to the menu does nothing.
+  // Letting go next to the menu closes it, and chooses nothing.
   await page.waitForTimeout(500);
   await finger.down(from);
   await page.waitForTimeout(650);
   await finger.move([from], [[380, 800]], 8);
   await finger.up();
-  await expect(page.locator('.sbx-menu.sbx-shown')).toHaveCount(1);
+  await expect(page.locator('.sbx-menu.sbx-shown')).toHaveCount(0);
+  await expect(page.locator('.sbx-lifted, .sbx-lifting')).toHaveCount(0);
+  await expect(page).toHaveTitle('p4');
   await expect(page.locator('.sbx-grid')).toHaveCount(1);
 });
 

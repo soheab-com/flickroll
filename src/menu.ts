@@ -28,7 +28,16 @@ export interface MenuSection {
   choices: MenuChoice[];
 }
 
-let open: { anchor: Element; element: HTMLElement; close(): void; draw(): void } | null = null;
+interface Open {
+  anchor: Element;
+  element: HTMLElement;
+  close(): void;
+  draw(): void;
+  /** Where a finger that was already down started, and whether it has moved on from there. */
+  from?: { x: number; y: number } | undefined;
+  slid?: boolean;
+}
+let open: Open | null = null;
 
 /** A menu that stays open while you choose, so you can see what each choice does. */
 export function openMenu(
@@ -223,25 +232,42 @@ export function confirmFrom(
   });
 }
 
+/** How far a finger that is already down has to move before it points at things, so opening a menu under it picks nothing. */
+const SLIDE = 10;
+
 /**
  * Point at a choice with a finger that is already down, like after holding something to open the menu. Returns whether
  * it's on one.
  */
-export function aimMenu(x: number, y: number): boolean {
+export function aimMenu(x: number, y: number, play: () => unknown = tick): boolean {
   if (!open) return false;
+  open.from ??= { x, y };
+  if (!open.slid && Math.hypot(x - open.from.x, y - open.from.y) < SLIDE) return false;
+  open.slid = true;
   const under = document.elementFromPoint(x, y)?.closest<HTMLButtonElement>('.sbx-menu-item:not(:disabled)');
   const item = under && open.element.contains(under) ? under : null;
   const before = open.element.querySelector('.sbx-aimed');
   if (item === before) return Boolean(item);
   before?.classList.remove('sbx-aimed');
   item?.classList.add('sbx-aimed');
-  if (item) tick();
+  if (item) play();
   return Boolean(item);
 }
-/** The finger lets go: pick what it points at. Nothing happens when that isn't a choice, and the menu stays. */
+/**
+ * The finger lets go: pick what it points at. If it slid somewhere that isn't a choice, the menu closes. If it never
+ * moved, the menu stays, to tap a choice instead.
+ */
 export function pickAimed(): boolean {
-  const item = open?.element.querySelector<HTMLElement>('.sbx-aimed');
-  item?.classList.remove('sbx-aimed');
-  item?.click();
-  return Boolean(item);
+  if (!open?.slid) return false;
+  const item = open.element.querySelector<HTMLElement>('.sbx-aimed');
+  // The next finger starts over, in a menu that stays open.
+  open.slid = false;
+  open.from = undefined;
+  if (!item) {
+    open.close();
+    return false;
+  }
+  item.classList.remove('sbx-aimed');
+  item.click();
+  return true;
 }

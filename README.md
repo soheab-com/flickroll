@@ -25,7 +25,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - Pinch, or Ctrl and the wheel: pictures follow your fingers and blend into the next size. The page itself never zooms.
 - Squares, or whole pictures in rows.
 - Select by holding, swiping across, dragging a box, or with Shift, Ctrl and Command.
-- Holding a picture lifts it and opens your `menu`; right-clicking opens it at the pointer. You can slide on to a choice and let go there.
+- Holding a picture lifts it and opens your `menu`; right-clicking opens it at the pointer. You can slide on to a choice and let go there; letting go anywhere else closes it.
 - Only pictures near the screen exist, so thousands are fine.
 
 **Viewer**

@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Flickroll docs</title>
+<meta name="description" content="How to use Flickroll, a photo library for the web: the grid, the viewer, videos, files, filters, search and styling.">
+<link rel="canonical" href="https://soheab.com/flickroll/docs/">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta property="og:title" content="Flickroll docs">
+<meta property="og:description" content="How to use Flickroll, a photo library for the web.">
+<meta property="og:image" content="https://soheab.com/flickroll/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // The theme and look chosen on the other pages, before the first frame.
+  try {
+    const { mode, look } = JSON.parse(localStorage.getItem('flickroll-demo:look')) ?? {};
+    if (mode && mode !== 'system') document.documentElement.style.colorScheme = mode;
+    if (look) document.documentElement.dataset.look = look;
+  } catch {}
+</script>
+<link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+<a class="skip" href="#start">Skip to the docs</a>
+<header class="top">
+  <a class="home" href="../">Flickroll</a>
+  <nav aria-label="Site"><a href="../demo/">Demo</a><a href="#start" aria-current="page">Docs</a><a href="https://github.com/soheab-com/flickroll">GitHub</a></nav>
+</header>
+<div class="layout">
+<nav class="contents" aria-label="On this page">
+  <details><summary>On this page</summary><ol></ol></details>
+</nav>
+<main>
+
+<section id="start" class="intro">
+  <h1>Docs</h1>
+  <p class="lead">Flickroll is a grid you can pinch and a viewer you can throw around, in plain TypeScript and CSS. Everything on this page works, so learn it by playing with it.</p>
+  <figure class="live" data-live="library"><figcaption>A real one. Pinch it, or hold Ctrl and scroll, then open a picture.<span class="seg" role="group" aria-label="Look"><button type="button" data-look="glass">Liquid Glass</button><button type="button" data-look="material">Material</button></span></figcaption></figure>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <p>It isn’t on npm yet, so install it straight from GitHub. The package builds itself while installing.</p>
+  <pre data-lang="sh">
+    npm install github:soheab-com/flickroll
+  </pre>
+  <p>The API can still change before the first release. Pin a commit if that matters to you:</p>
+  <pre data-lang="sh">
+    npm install github:soheab-com/flickroll#1a2b3c4
+  </pre>
+</section>
+
+<section id="quick-start">
+  <h2>Quick start</h2>
+  <p>Give the grid an element and a list of pictures. Every picture needs a stable <code>id</code>, an address and its size, so nothing jumps while it loads.</p>
+  <pre data-lang="ts">
+    import { mountGrid, openViewer } from '@soheab-com/flickroll';
+    import '@soheab-com/flickroll/flickroll.css';
+
+    const grid = mountGrid(document.querySelector('#photos')!, {
+      items: [
+        {
+          id: 'boat',
+          src: '/boat.jpg',
+          thumb: '/boat-small.jpg',
+          width: 3000,
+          height: 2000,
+          alt: 'A red boat at sea',
+          color: '#47898b',
+        },
+      ],
+      onOpen: (index) => openViewer(grid, { index }),
+    });
+  </pre>
+  <p>In a framework, mount it once the element is there and call <code>grid.destroy()</code> when it goes away. Change the pictures with <code>grid.setItems()</code>. It works out by itself what was added, moved and removed.</p>
+  {{api types Photo}}
+</section>
+
+<section id="grid">
+  <h2>Grid</h2>
+  <p>Pinching follows the fingers and blends into the next size, and the page itself never zooms. Only the pictures near the screen exist, so thousands are fine.</p>
+  <figure class="live play" data-live="playground"><figcaption><div class="knobs"></div></figcaption></figure>
+  <div class="code" data-code="playground"><pre tabindex="0"><code></code></pre><button type="button" class="copy">Copy</button></div>
+  {{api types GridOptions}}
+  {{api grid Grid}}
+</section>
+
+<section id="viewer">
+  <h2>Viewer</h2>
+  <p>A picture grows out of the grid and shrinks back into it. Every movement is a spring you can catch halfway. Open one and see if you can do them all:</p>
+  <figure class="live" data-live="trainer"><figcaption><ul class="moves" aria-label="Gestures"></ul><p class="score" role="status"></p></figcaption></figure>
+  <pre data-lang="ts">
+    openViewer(grid, {
+      index,
+      title: (photo) => ({ title: photo.alt ?? '', detail: '24 December' }),
+      info: (photo) => describe(photo),   // any element, shown by swiping up
+      actions: [
+        {
+          id: 'love',
+          label: 'Favourite',
+          icon: icons.heart,
+          key: 'f',
+          on: (photo) => loved.has(photo.id),
+          run: (photo) => toggle(photo.id),
+        },
+      ],
+    });
+  </pre>
+  <p>Give an action <code>on</code> when it’s something that is on or off. Its icon fills by itself.</p>
+  {{api types ViewerOptions}}
+  {{api types ViewerAction}}
+  {{api viewer Viewer}}
+</section>
+
+<section id="menus">
+  <h2>Selecting and menus</h2>
+  <p>With <code>menu</code>, holding a picture lifts it and offers your choices. Keep the finger down, slide to one and let go. Right-clicking opens the same menu. Letting go anywhere else closes it.</p>
+  <figure class="live" data-live="menu"><figcaption>Hold a picture, or right-click it.</figcaption></figure>
+  <pre data-lang="ts">
+    mountGrid(host, {
+      items,
+      selectable: true,
+      menu: (chosen, tile) => [
+        {
+          many: false,
+          choices: [
+            { label: 'Copy link', closes: true, pick: () => copy(chosen) },
+            { label: 'Delete', danger: true, closes: true, pick: () => remove(chosen, tile) },
+          ],
+        },
+      ],
+      onSelect: ({ selecting, items }) => bar.show(selecting, items.length),
+    });
+  </pre>
+  <p>When the held picture is part of a selection, <code>chosen</code> is that whole selection. Without <code>menu</code>, holding starts selecting right away.</p>
+  {{api menu MenuSection}}
+  {{api menu MenuChoice}}
+</section>
+
+<section id="deleting">
+  <h2>Deleting</h2>
+  <p>Ask first, from the button that was pressed. Then let the picture fall into it and go on to the next one.</p>
+  <pre data-lang="ts">
+    import { confirmFrom, icons } from '@soheab-com/flickroll';
+
+    const bin = {
+      id: 'delete',
+      label: 'Delete',
+      icon: icons.bin,
+      place: 'end',
+      run: async (photo, viewer, button) => {
+        const sure = await confirmFrom(button, {
+          message: 'Delete this picture?',
+          action: 'Delete',
+          look: 'glass',
+        });
+        if (!sure) return;
+        await viewer.remove(() => grid.setItems(grid.items.filter((other) => other !== photo)));
+      },
+    };
+  </pre>
+  <p>From the grid, <code>grid.toss(ids, button)</code> does the same for a selection. Give the grid its new items when it’s done.</p>
+</section>
+
+<section id="videos">
+  <h2>Videos and GIFs</h2>
+  <p>Add <code>video</code> or <code>gif</code> to a picture and the viewer brings the controls: scrubbing over a strip of frames, one frame at a time, 0.25× to 2×, repeat, and saving the frame on screen. GIFs get the same through a small decoder, because browsers can’t pause a GIF.</p>
+  <figure class="live" data-live="moving"><figcaption>One video and one GIF.</figcaption></figure>
+  <pre data-lang="ts">
+    const items = [
+      { id: 'bunny', src: '/bunny.jpg', video: '/bunny.mp4', preview: '/bunny-small.mp4', width: 1280, height: 720, duration: '0:10' },
+      { id: 'hop', src: '/hop.jpg', gif: '/hop.gif', width: 400, height: 225, duration: 'GIF' },
+    ];
+  </pre>
+  <p>A <code>preview</code> plays silently in the grid while the pointer rests on it.</p>
+</section>
+
+<section id="files">
+  <h2>Text, code and PDF</h2>
+  <p>A separate import reads files: colours for about 60 kinds of code, line numbers, finding, wrapping, tidied JSON and CSV as a table. <strong>Nothing in a file ever runs.</strong> Its text goes on the page as text, never as HTML, and scripts and links inside a PDF are never loaded.</p>
+  <figure class="live" data-live="files"><figcaption>Open one of these.</figcaption></figure>
+  <pre data-lang="ts">
+    import { filePreview, pdfFile, textFile } from '@soheab-com/flickroll/files';
+
+    const items = [
+      {
+        id: 'thumbs', src: '', width: 3, height: 4, alt: 'thumbs.py',
+        render: () => filePreview('thumbs.py', firstLines),
+        document: textFile({ url: '/files/thumbs.py', name: 'thumbs.py' }),
+      },
+      {
+        id: 'guide', src: '', width: 3, height: 4, alt: 'guide.pdf',
+        render: () => filePreview('guide.pdf'),
+        document: pdfFile({
+          url: '/files/guide.pdf',
+          name: 'guide.pdf',
+          load: () => import('pdfjs-dist'),
+          worker: '/pdf.worker.min.mjs',
+        }),
+      },
+    ];
+  </pre>
+  <p>PDFs use Mozilla’s <a href="https://github.com/mozilla/pdf.js">pdf.js</a>. Install <code>pdfjs-dist</code> yourself. It only loads when the first PDF opens.</p>
+  {{api files/text TextFileOptions}}
+  {{api files/pdf PdfFileOptions}}
+</section>
+
+<section id="header">
+  <h2>Header and filters</h2>
+  <p><code>mountHeader</code> floats over the pictures with a title, how many there are, and from when they are while you scroll. Filters add up, and their menus show how many pictures each choice leaves.</p>
+  <figure class="live" data-live="header"><figcaption>Scroll it, and combine a few filters.</figcaption></figure>
+  <pre data-lang="ts">
+    const header = mountHeader(host, {
+      title: 'Library',
+      items,
+      filters: [
+        { id: 'loved', label: 'Favourites', test: (photo) => loved.has(photo.id) },
+        {
+          id: 'kind',
+          label: 'Type',
+          options: [
+            { id: 'video', label: 'Videos', test: (photo) => Boolean(photo.video) },
+            { id: 'gif', label: 'GIFs', test: (photo) => Boolean(photo.gif) },
+          ],
+        },
+      ],
+      sorts: [{ id: 'new', label: 'Newest first', compare: (a, b) => +b.date! - +a.date! }],
+      onChange: (left) => grid.setItems(left),
+    });
+    const grid = mountGrid(host, { items: header.items, onView: (seen) => header.view(seen) });
+  </pre>
+  {{api header HeaderOptions}}
+  {{api filters Filter}}
+  {{api filters FilterOption}}
+</section>
+
+<section id="search">
+  <h2>Search in a sentence</h2>
+  <p><code>readQuery</code> turns “videos from last month over 5 mb” into filters, dates and a size, and hands back the words it didn’t use. It understands English only for now, and runs on the device.</p>
+  <figure class="live try" data-live="search"><figcaption><label>Say what you’re looking for<input type="search" value="pictures from last month" enterkeyhint="search"></label><span class="ideas"></span></figcaption><output></output></figure>
+  <pre data-lang="ts">
+    const query = readQuery(input.value, filters);
+    header.filters.narrow(
+      (photo) => matchesQuery(photo, query, { text: (item) => item.alt ?? '', bytes: (item) => item.size }),
+      query.state,
+    );
+  </pre>
+  {{api search Query}}
+</section>
+
+<section id="going-back">
+  <h2>Going back</h2>
+  <p>Swipe back from anywhere on a page. <code>slide</code> is how iPhones do it. <code>predictive</code> is Android’s way, with the shrinking page and the arrow.</p>
+  <pre data-lang="ts">
+    import { mountBackGesture, snapshot } from '@soheab-com/flickroll';
+
+    // When leaving a page, keep a picture of it:
+    previous = snapshot(page);
+
+    mountBackGesture({
+      page,
+      style: 'slide',
+      preview: () => previous,
+      onBack: () => router.back(),
+    });
+  </pre>
+  <p>Mark bars that stay in place with <code>data-flickroll-fixed</code>, or <code>data-flickroll-fixed="sticky"</code> for sticky ones. The first 20 pixels at the edge are left to the browser, which has its own gesture there.</p>
+  {{api back BackOptions}}
+</section>
+
+<section id="remembering">
+  <h2>Remembering the place</h2>
+  <p>After a reload, people come back to the same picture, zoom, filters and sort, with the same picture open.</p>
+  <pre data-lang="ts">
+    const place = recallPlace('library');
+    const grid = mountGrid(host, { items, ...(place && { step: place.step, shape: place.shape }) });
+    const keeper = keepPlace({ name: 'library', grid, header }, place);
+
+    openViewer(grid, {
+      index,
+      onIndex: (_, photo) => keeper.opened(photo.id),
+      onClose: () => keeper.opened(null),
+    });
+  </pre>
+</section>
+
+<section id="phones">
+  <h2>Haptics and the status bar</h2>
+  <figure class="live feel" data-live="ticks"><figcaption><div class="ticks"></div><p role="status"></p></figcaption></figure>
+  <p>Flickroll ticks under the finger for its own buttons, and <code>tick()</code> does it for yours. <code>setHaptics(false)</code> turns it all off. Android ticks for everything. iPhones have no official way, so this uses the tick of a native switch, which comes with limits:</p>
+  <table>
+    <thead><tr><th>On an iPhone</th><th>Ticks</th></tr></thead>
+    <tbody>
+      <tr><td>Tapping a button, link or picture</td><td>Yes</td></tr>
+      <tr><td>Letting go on a choice after holding</td><td>Yes</td></tr>
+      <tr><td>Swiping, pulling and scrubbing in the viewer</td><td>Yes</td></tr>
+      <tr><td>While a finger is down in a grid that scrolls</td><td>No, it would stop the scrolling</td></tr>
+    </tbody>
+  </table>
+  <p>It can stop working with an iOS update. The ideas come from <a href="https://github.com/tijnjh/ios-haptics">ios-haptics</a> and <a href="https://github.com/ilyassesalama/vibration">vibration</a>.</p>
+  <p><code>edges</code> on the header decides what the status bar shows while pictures scroll under it: <code>blur</code>, <code>color</code> or <code>plain</code>.</p>
+</section>
+
+<section id="styling">
+  <h2>Styling</h2>
+  <p>Everything sits in the <code>flickroll</code> cascade layer, so any rule of your own wins. Most of it is a few variables. Change them here and take the result with you:</p>
+  <figure class="live play" data-live="theme"><figcaption><div class="knobs"></div></figcaption></figure>
+  <div class="code" data-code="theme"><pre tabindex="0"><code></code></pre><button type="button" class="copy">Copy</button></div>
+  <p>There are more: <code>--flk-soft</code> for quieter text, <code>--flk-glass</code>, <code>--flk-blur</code> and <code>--flk-rim</code> for the glass, <code>--flk-z-index</code> for the viewer and <code>--flk-menu-z-index</code> for menus, which have to lie above your own bars.</p>
+  <p>Light and dark follow <code>color-scheme</code>. For the Material look there are also <code>--flk-tonal</code>, <code>--flk-bar</code>, <code>--flk-key</code>, <code>--flk-selected</code> and <code>--flk-arrow</code>, each with an <code>--flk-on-…</code> colour for the text on it.</p>
+</section>
+
+<section id="keyboard">
+  <h2>Keyboard and accessibility</h2>
+  <table>
+    <thead><tr><th>Key</th><th>In the grid</th><th>In the viewer</th></tr></thead>
+    <tbody>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Move between pictures</td><td>Previous and next</td></tr>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Move between rows</td><td></td></tr>
+      <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>First and last</td><td></td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>Open or select</td><td>Press the focused button</td></tr>
+      <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Zoom</td><td></td></tr>
+      <tr><td><kbd>Shift</kbd> and arrows</td><td>Select a range</td><td></td></tr>
+      <tr><td><kbd>Ctrl</kbd> or <kbd>⌘</kbd> and <kbd>A</kbd></td><td>Select everything</td><td></td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Stop selecting</td><td>Close</td></tr>
+    </tbody>
+  </table>
+  <p>Your own actions get a key with <code>key</code>. Pictures are buttons named by their <code>alt</code>, the viewer is a dialog that keeps the focus inside, and Reduce Motion and Reduce Transparency are followed.</p>
+</section>
+
+<section id="privacy">
+  <h2>What it loads</h2>
+  <p>Only the addresses you give it. There are no fonts, scripts or statistics from anywhere else, and nothing is sent.</p>
+</section>
+
+<footer>
+  <p>Flickroll is open source under the <a href="https://github.com/soheab-com/flickroll/blob/main/LICENSE">MPL-2.0</a>. Not affiliated with Apple or Google.</p>
+  <p>Photos from Unsplash. Clips from Big Buck Bunny, © Blender Foundation, CC BY 3.0, shortened.</p>
+</footer>
+</main>
+</div>
+<script type="module" src="../docs.js"></script>
+</body>
+</html>

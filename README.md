@@ -1,4 +1,4 @@
-![Flickroll: flick through your camera roll](demo/social.jpg)
+![Flickroll: flick through your camera roll](site/social.jpg)
 
 # Flickroll
 
@@ -8,9 +8,15 @@ A photo library for the web that works like the one on your phone. A grid you ca
 
 It comes in two looks: Liquid Glass, after iOS, and Material Expressive, after Android. Each brings its own way to go back.
 
-> Not released yet. The API can still change.
+**[Start page](https://soheab.com/flickroll/)**, **[demo](https://soheab.com/flickroll/demo/)** and **[docs you can play with](https://soheab.com/flickroll/docs/)**
+
+> Not on npm yet. The API can still change.
 
 ## Quick start
+
+```sh
+npm install github:soheab-com/flickroll
+```
 
 ```ts
 import { mountGrid, openViewer } from '@soheab-com/flickroll';
@@ -138,11 +144,13 @@ Set these on any ancestor: `--flk-surface`, `--flk-ink`, `--flk-soft`, `--flk-ra
 | `src/back.ts` | Going back, the arrow, snapshots |
 | `src/spring.ts` | Springs, the rubber band, finger speed |
 
-## Demo
+## Website
 
-Live at [soheab.com/flickroll](https://soheab.com/flickroll/), which serves `demo/dist` as it is on the server.
+`site/` has the start page and the docs, `demo/` a whole app built on Flickroll: a library, albums, access, share links, stats, trash and settings. It has sample files, and what visitors do stays in their own browser. The option tables in the docs are made from the types in `src/`.
 
-The demo is a whole app built on Flickroll: a library, albums, locks, share links, stats, trash and settings, with sample files that only live in the visitor's browser. `npm run build:demo` builds it into `demo/dist`, which is what soheab.com serves, so that puts it live. `node scripts/demo.mjs scratch/demo` builds it somewhere else to try first. The photos come from Unsplash and the clips from the Blender Foundation; their names are in `demo/photos.json` and on the page. `demo/vendor` has builds of liquid-glass-navbar and liquid-glass-sheet (MPL-2.0) and Google's material-color-utilities (Apache-2.0). Fonts are under the OFL, icons are Lucide (ISC).
+`npm run build:site` builds it all into `site/dist`. soheab.com serves that folder as it is, so this puts it live. `node scripts/site.mjs scratch/site` builds it somewhere else to try first.
+
+The photos come from Unsplash and the clips from the Blender Foundation; their names are in `demo/photos.json` and on the start page. `demo/vendor` has builds of liquid-glass-navbar and liquid-glass-sheet (MPL-2.0) and Google's material-color-utilities (Apache-2.0). Fonts are under the OFL, icons are Lucide (ISC).
 
 `npm run build:brand` draws the icon and the social banner again from `brand/scene.js`, a small three.js scene. It takes a few minutes.
 

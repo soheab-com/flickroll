@@ -17,10 +17,11 @@ import {
   snapshot,
   tick,
 } from '../src/index.js';
+import { accessSheet, secret } from './access.js';
 import { add, addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, store } from './data.js';
+import { who } from './locks.js';
 import { change, isDark, look, onLook, palettes, schemeVars, spring, usePhoto } from './look.js';
 import { pages } from './pages.js';
-import { startPage } from './start.js';
 import { el, esc, fitTitle, icon, toast, wide } from './ui.js';
 import { mountLiquidGlassNavbar } from './vendor/navbar/index.js';
 import { mountLiquidGlassSheet } from './vendor/sheet/index.js';
@@ -68,7 +69,7 @@ listenForTaps();
 document.addEventListener('click', (e) => {
   if (
     e.target.closest(
-      '.pill, .main, .second, .seg button, .swatches button, .looks button, .stars button, .dock button, .side-link, .card, .start-pick button, .start-roll button, .row:is(button, a)',
+      '.pill, .main, .second, .seg button, .swatches button, .looks button, .stars button, .dock button, .side-link, .card, .row:is(button, a)',
     )
   )
     tick();
@@ -83,8 +84,11 @@ async function copy(text, said) {
     toast('This browser did not allow copying');
   }
 }
+/** What to send someone: its own link, the page that asks for the lock, or just the file. */
+const pageLink = (hash) => new URL(`#/${hash}`, location.href).href;
+const linkTo = (f) => (f.secret ? pageLink(`f/${f.secret}`) : f.lock || f.shut ? pageLink(`open/${f.id}`) : address(f));
 const copyLinks = (list) =>
-  copy(list.map(address).join('\n'), list.length === 1 ? 'Link copied' : `${list.length} links copied`);
+  copy(list.map(linkTo).join('\n'), list.length === 1 ? 'Link copied' : `${list.length} links copied`);
 /** One after the other: browsers drop downloads that start at the same moment. */
 async function download(list) {
   for (const f of list) {
@@ -132,7 +136,7 @@ function facts(f, manage) {
     ['Size', f.size],
     manage && ['Views', f.views.toLocaleString('en-GB')],
     manage && ['Album', f.album ?? 'None'],
-    manage && ['Who can open it', f.lock ?? 'Anyone with the link'],
+    manage && ['Who can open it', who(f)],
   ].filter(Boolean);
   const stars = manage
     ? `<div class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}" aria-pressed="${f.stars >= n}" aria-label="${n} star${n > 1 ? 's' : ''}">${icons.star}</button>`).join('')}</div>`
@@ -151,52 +155,7 @@ function facts(f, manage) {
   });
   return box;
 }
-function lockSheet(files, done) {
-  const n = files.length,
-    what = n === 1 ? esc(files[0].name) : `${n} files`;
-  const box =
-    el(`<div class="pane"><h2>Lock ${what}</h2><p>Only people who pass can open ${n === 1 ? 'it' : 'them'}, also through direct links.</p>
-    <div class="seg" role="group" aria-label="How rules combine"><button type="button" aria-pressed="true">Any rule is enough</button><button type="button" aria-pressed="false">All are needed</button></div>
-    <div class="list">${[
-      ['key-round', 'Password', 'One password for everyone', true],
-      ['users', 'Discord people', 'Three people chosen', false],
-      ['server', 'Discord server', 'Members of one server', false],
-      ['shield', 'My devices only', 'Through the tailnet', false],
-    ]
-      .map(
-        ([i, t, d, on]) =>
-          `<label class="row">${icon(i)}<span class="grow">${t}<small>${d}</small></span><input class="switch" type="checkbox" switch role="switch" data-rule="${t}" ${on ? 'checked' : ''}></label>`,
-      )
-      .join('')}</div>
-    <input class="field" type="password" placeholder="New password" aria-label="New password" autocomplete="new-password" style="background:light-dark(rgb(255 255 255/.6),rgb(255 255 255/.1))">
-    <button class="main" type="button">Lock ${n === 1 ? 'file' : what}</button></div>`);
-  const s = sheet('Lock', box),
-    pass = box.querySelector('[type=password]');
-  box.querySelector('.seg').onclick = (e) => {
-    const b = e.target.closest('button');
-    if (b) for (const c of b.parentNode.children) c.setAttribute('aria-pressed', c === b);
-  };
-  box.querySelector('.list').onchange = () => {
-    pass.hidden = !box.querySelector('.switch').checked;
-    s.update();
-  };
-  box.querySelector('.main').onclick = async () => {
-    const rules = [...box.querySelectorAll('[data-rule]:checked')].map((rule) => rule.dataset.rule);
-    if (!rules.length) return toast('Turn on at least one rule');
-    await s.close();
-    const before = files.map((f) => f.lock);
-    for (const f of files) mark(f, { lock: rules.join(' or ') });
-    log('lock', `${n === 1 ? files[0].name : `${n} files`} ${n === 1 ? 'was' : 'were'} locked`);
-    toast(n === 1 ? 'File locked' : `${n} files locked`, () => {
-      files.forEach((f, i) => {
-        mark(f, { lock: before[i] });
-      });
-      state.changed?.();
-    });
-    done?.();
-    state.changed?.();
-  };
-}
+const access = (files, done) => accessSheet(files, { sheet, copy, linkTo, done, changed: () => state.changed?.() });
 function albumSheet(files, done) {
   const box =
     el(`<div class="pane"><h2>Add to album</h2><div class="list">${albums.map((a) => `<button class="row" type="button" data-slug="${a.slug}"><img src="${a.cover.small}" alt="" width="40" height="40" style="border-radius:9px;object-fit:cover;background:${a.cover.c}"><span class="grow"><span></span><small>${a.files.length} files</small></span></button>`).join('')}</div>
@@ -206,9 +165,9 @@ function albumSheet(files, done) {
     row.querySelector('.grow > span').textContent = albums.find((a) => a.slug === row.dataset.slug).title;
   const s = sheet('Add to album', box);
   const put = async (album) => {
-    await s.close();
     const before = files.map((f) => f.album);
     for (const f of files) mark(f, { album: album.title });
+    await s.close();
     log('folder', `${files.length === 1 ? files[0].name : `${files.length} files`} went into ${album.title}`);
     toast(`Added to ${album.title}`, () => {
       files.forEach((f, i) => {
@@ -307,7 +266,7 @@ function lookSheet() {
 }
 function share(what, name = what?.name) {
   const list = [what].flat().filter(Boolean),
-    links = list.length ? list.map(address).join('\n') : location.href;
+    links = list.length ? list.map(linkTo).join('\n') : location.href;
   const called = name ?? (list.length === 1 ? list[0].name : `${list.length} files`);
   const box = el(
     `<div class="pane"><h2>Share</h2><div class="list"><button class="row" type="button" data-do="copy">${icon('link')}<span class="grow">Copy link<small>Opens for anyone who passes the lock</small></span></button><button class="row" type="button" data-do="private">${icon('key-round')}<span class="grow">Private link<small>Skips the lock. Ends after a week or 10 visits</small></span></button>${navigator.share ? `<button class="row" type="button" data-do="send">${icon('share')}<span class="grow">Send with…<small>The share menu of your device</small></span></button>` : ''}</div></div>`,
@@ -337,7 +296,7 @@ const bulk = [
   ['share', 'share', 'Share'],
   ['fav', 'heart', 'Like'],
   ['album', 'folder', 'Album'],
-  ['lock', 'lock', 'Lock'],
+  ['lock', 'lock', 'Access'],
   ['delete', 'trash-2', 'Delete'],
 ];
 function bottomBar(current, on) {
@@ -536,7 +495,7 @@ function managePage(kind) {
             : []),
           { label: all ? 'Remove favourite' : 'Favourite', icon: icons.heart, ...quiet, pick: () => actions.fav(list) },
           { label: 'Add to album', icon: icon('folder'), ...quiet, pick: () => actions.album(list) },
-          { label: 'Lock', icon: icon('lock'), ...quiet, pick: () => actions.lock(list) },
+          { label: 'Access', icon: icon('lock'), ...quiet, pick: () => actions.lock(list) },
           { label: 'Copy link', icon: icon('link'), ...quiet, pick: () => copyLinks(list) },
           { label: 'Download', icon: icon('download'), ...quiet, pick: () => download(list) },
         ],
@@ -578,7 +537,7 @@ function managePage(kind) {
     share: (f) => share(f),
     info: (f) => sheet('Details', facts(f, true), ['medium', 'large']),
     album: (f) => albumSheet([f].flat(), leave),
-    lock: (f) => lockSheet([f].flat(), leave),
+    lock: (f) => access([f].flat(), leave),
     download: (f) => download([f].flat()),
     more: (f, v, b) =>
       openMenu(b, 'More', look.look, () => [
@@ -682,7 +641,7 @@ function managePage(kind) {
         tool('share', 'share', 'Share', 'start'),
         { ...tool('fav', 'check', 'Favourite', 'middle'), icon: icons.heart, on: (f) => f.fav, key: 'f' },
         tool('album', 'folder', 'Add to album', 'middle'),
-        tool('lock', 'lock', 'Lock', 'middle'),
+        tool('lock', 'lock', 'Access', 'middle'),
         tool('more', 'ellipsis', 'More', 'middle'),
         { ...tool('delete', 'trash-2', 'Delete', 'end'), icon: icons.bin, key: 'Delete' },
       ],
@@ -900,6 +859,10 @@ function morePage(kind) {
       facts,
       amount,
       copy,
+      access,
+      linkTo,
+      secret,
+      pageLink,
       go: (hash, wants) => {
         Object.assign(state, wants);
         location.hash = hash;
@@ -908,12 +871,94 @@ function morePage(kind) {
   };
   draw();
 }
+/** Which locked files were opened in this visit. */
+const passed = new Set(JSON.parse(sessionStorage.getItem('flickroll-demo:passed') ?? '[]'));
+/** A locked file in a public album: there is something, but not what. */
+function shutPhoto(f) {
+  const { id, w, h, date } = f;
+  const name = 'Locked';
+  const render = () => el(`<span class="shut-tile">${icon('lock')}</span>`);
+  return {
+    id,
+    name,
+    alt: name,
+    width: w,
+    height: h,
+    w,
+    h,
+    date,
+    size: 'Unknown',
+    shut: true,
+    color: '#7d8590',
+    src: '',
+    render,
+  };
+}
+/** One file, for whoever has the link to it. */
+function filePage(f) {
+  if (f.lock && !passed.has(f.id))
+    return gatePage({
+      what: 'file',
+      rules: f.rules,
+      pass() {
+        passed.add(f.id);
+        sessionStorage.setItem('flickroll-demo:passed', JSON.stringify([...passed]));
+        filePage(f);
+      },
+    });
+  usePhoto(f.c);
+  const root = el(
+    `<div class="public one"><header class="pagehead"><h1></h1><button class="pill glass" data-do="share" aria-label="Share">${icon('share')}</button></header><main></main><div class="foot"></div></div>`,
+  );
+  root.querySelector('h1').textContent = f.name;
+  root.querySelector('.foot').textContent = f.secret ? 'This is only shown to people who have its link.' : '';
+  root.querySelector('[data-do=share]').onclick = () => share(f);
+  page.replaceChildren(root);
+  const show = (instant) => {
+    state.viewer = openViewer(grid, {
+      ...theme(),
+      index: 0,
+      instant,
+      info: (file) => facts(file, false),
+      actions: [
+        { id: 'share', label: 'Share', icon: icon('share'), place: 'start', run: () => share(f) },
+        { id: 'download', label: 'Download', icon: icon('download'), place: 'end', run: () => download([f]) },
+      ],
+    });
+  };
+  const grid = mountGrid(root.querySelector('main'), {
+    ...theme(),
+    items: [photo(f, false)],
+    shape: 'whole',
+    label: f.name,
+    onOpen: () => show(false),
+  });
+  state.grid = grid;
+  show(true);
+}
+function lostPage() {
+  page.replaceChildren(
+    el(
+      `<main class="gate">${icon('link')}<h1>This link doesn’t work</h1><p>It was replaced, or what it opened is gone. Links made in this demo only work in the browser that made them.</p><a class="second" href="#/albums">See the public albums</a></main>`,
+    ),
+  );
+}
 function albumPage(a) {
-  if (a.locked && !state.unlocked) return gatePage(a);
-  usePhoto(a.cover.c);
+  if (a.locked && !state.unlocked)
+    return gatePage({
+      what: 'album',
+      rules: a.files[0].rules,
+      pass() {
+        state.unlocked = true;
+        sessionStorage.setItem('flickroll-demo:unlocked', '1');
+        albumPage(a);
+      },
+    });
+  const { face, shown } = a;
+  usePhoto(face.c);
   const root =
     el(`<div class="album" style="--hue:${a.hue}"><nav class="bar" data-flickroll-fixed><a class="pill glass" href="#/albums" aria-label="All albums">${icon('chevron-left')}</a><div class="mid"><span class="pill glass text"></span></div><button class="pill glass" data-do="look" aria-label="Appearance">${icon('lightbulb')}</button><button class="pill glass" data-do="share" aria-label="Share">${icon('share')}</button></nav>
-    <header class="hero"><div class="cover" style="--c:${a.cover.c}"><img src="${a.cover.src}" alt="" style="object-position:${a.focus ?? '50%'}"></div><div class="words"><div class="slot"></div><div class="lede"><p>${a.about}</p><p>${a.files.length} pictures, ${a.when}</p></div></div></header><main></main><div class="foot"></div></div>`);
+    <header class="hero"><div class="cover" style="--c:${face.c}"><img src="${face.src}" alt="" style="object-position:${a.focus ?? '50%'}"></div><div class="words"><div class="slot"></div><div class="lede"><p>${a.about}</p><p>${shown.length} pictures, ${a.when}</p></div></div></header><main></main><div class="foot"></div></div>`);
   root.querySelector('.bar .text').textContent = a.title;
   root.querySelector('.slot').replaceWith(title(a.title));
   const top = root.querySelector('.cover img'),
@@ -946,10 +991,13 @@ function albumPage(a) {
   };
   const grid = mountGrid(root.querySelector('main'), {
     ...theme(),
-    items: a.files.map((f) => photo(f, false)),
+    items: shown.map((f) => (f.lock && !a.locked && !passed.has(f.id) ? shutPhoto(f) : photo(f, false))),
     shape: 'whole',
     label: a.title,
-    onOpen: (index) => show(index),
+    onOpen: (index, item) => {
+      if (item.shut) location.hash = `#/open/${item.id}`;
+      else show(index);
+    },
     ...(place && { step: place.step }),
   });
   state.grid = grid;
@@ -967,41 +1015,45 @@ function albumPage(a) {
     img.style.scale = scrollY < 0 ? 1 - scrollY / 420 : 1;
   };
 }
-function gatePage(a) {
+function gatePage({ what, rules, pass }) {
   usePhoto('#4c5c93');
   document.documentElement.style.cssText += ';--hue:265;--tint:1';
+  const discord = rules.people.length > 0 || rules.server;
+  const ways = [rules.password && 'enter the password', discord && 'log in with Discord'].filter(Boolean);
+  const how = ways.length ? ways.join(rules.all ? ' and ' : ' or ') : 'open it on one of the owner’s own devices';
   const root = el(
-    `<main class="gate">${icon('lock')}<h1>This album is locked</h1><p>Enter the password, or log in if you were invited.</p><form><input class="field" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required><button class="main">Open</button></form><p class="err" role="alert"></p><button class="second" type="button">${icon('log-in')}Log in with Discord</button></main>`,
+    `<main class="gate">${icon('lock')}<h1>This ${what} is locked</h1><p>${how[0].toUpperCase()}${how.slice(1)}.</p>${rules.password ? '<form><input class="field" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required><button class="main">Open</button></form><p class="err" role="alert"></p>' : ''}${discord ? `<button class="second" type="button">${icon('log-in')}Log in with Discord</button>` : ''}</main>`,
   );
-  root.querySelector('form').onsubmit = (e) => {
-    e.preventDefault();
-    const f = root.querySelector('.field');
-    if (f.value === 'wrong') {
+  const left = new Set([rules.password && 'password', discord && 'discord'].filter(Boolean));
+  const did = (way, control) => {
+    left.delete(way);
+    if (!rules.all || !left.size) return pass();
+    control.hidden = true;
+    toast('One more to go');
+  };
+  const form = root.querySelector('form');
+  if (form)
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const f = form.querySelector('.field');
+      if (f.value !== 'wrong') return did('password', form);
       root.querySelector('.err').textContent = 'That password is not right. Try again.';
       f.select();
-      return;
-    }
-    state.unlocked = true;
-    sessionStorage.setItem('flickroll-demo:unlocked', '1');
-    albumPage(a);
-  };
-  root.querySelector('.second').onclick = () => {
-    state.unlocked = true;
-    sessionStorage.setItem('flickroll-demo:unlocked', '1');
-    albumPage(a);
-  };
+    };
+  const login = root.querySelector('.second');
+  if (login) login.onclick = () => did('discord', login);
   page.replaceChildren(root);
 }
 function albumsPage() {
   const root = el(
     `<div class="public"><header class="pagehead"><h1>Albums</h1><button class="pill glass" data-do="look" aria-label="Appearance">${icon('lightbulb')}</button></header><div class="stack"></div><div class="foot"></div></div>`,
   );
-  for (const a of albums.filter((x) => x.public && x.files.length)) {
+  for (const a of albums.filter((x) => x.access === 'listed' && x.shown.length)) {
     const shut = a.locked && !state.unlocked;
     const card = el(
-      `<a href="#/albums/${a.slug}" style="--hue:${a.hue}"><div class="cover">${shut ? `<div class="shut">${icon('lock')}</div>` : `<img src="${a.cover.src}" alt="" style="object-position:${a.focus ?? '50%'}">`}</div><div class="words"><div class="slot"></div><p class="meta">${shut ? 'Locked' : `${a.files.length} pictures, ${a.when}`}</p></div></a>`,
+      `<a href="#/albums/${a.slug}" style="--hue:${a.hue}"><div class="cover">${shut ? `<div class="shut">${icon('lock')}</div>` : `<img src="${a.face.src}" alt="" style="object-position:${a.focus ?? '50%'}">`}</div><div class="words"><div class="slot"></div><p class="meta">${shut ? 'Locked' : `${a.shown.length} pictures, ${a.when}`}</p></div></a>`,
     );
-    card.dataset.seed = a.cover.c;
+    card.dataset.seed = a.face.c;
     card.querySelector('.slot').replaceWith(title(shut ? 'Locked album' : a.title));
     root.querySelector('.stack').append(card);
   }
@@ -1015,6 +1067,7 @@ const tintCards = () => {
     c.style.cssText = `--hue:${c.style.getPropertyValue('--hue')};${look.look === 'material' && look.material === 'photos' ? schemeVars(c.dataset.seed) : ''}`;
 };
 function route() {
+  if (location.hash.length < 3) history.replaceState(null, '', '#/manage');
   if (location.hash === state.at) return;
   const back = state.stack.at(-1)?.hash === location.hash ? state.stack.pop() : null;
   if (!back && state.at !== undefined && page.firstChild)
@@ -1033,8 +1086,6 @@ function route() {
   state.header = null;
   state.find = null;
   state.changed = null;
-  state.leave?.();
-  state.leave = null;
   state.bar?.destroy();
   state.bar = null;
   state.scroll = null;
@@ -1047,24 +1098,27 @@ function route() {
   paintPage();
   const [, a, b, c] = location.hash.split('/');
   const album = albums.find((x) => x.slug === (a === 'manage' ? c : b));
-  if (a === 'albums') album ? albumPage(album) : albumsPage();
-  else if (a === 'manage') {
+  const shared = a === 'a' && b ? albums.find((x) => x.access === 'link' && x.secret === b) : null;
+  const file =
+    a === 'f' && b
+      ? live().find((f) => f.secret === b)
+      : a === 'open'
+        ? live().find((f) => f.id === decodeURIComponent(b) && !f.secret)
+        : null;
+  if (shared) albumPage(shared);
+  else if (file) filePage(file);
+  else if (['a', 'f', 'open'].includes(a) || (a === 'albums' && b && album?.access !== 'listed')) lostPage();
+  else if (a === 'albums') album ? albumPage(album) : albumsPage();
+  else {
     const more = pages.find((p) => p.id === b);
+    // Straight to one picture, from the start page.
+    if (b === 'file') {
+      state.wantsOpen = decodeURIComponent(c ?? '');
+      history.replaceState(null, '', '#/manage');
+      state.at = location.hash;
+    }
     more ? morePage(more) : b === 'collections' ? collectionsPage() : managePage(album?.slug);
-  } else
-    startPage({
-      page,
-      state,
-      lookSheet,
-      paint: (color) => {
-        cover = color;
-        paintPage();
-      },
-      open: (id) => {
-        state.wantsOpen = id;
-        location.hash = '#/manage';
-      },
-    });
+  }
   // After a reload the page has already gone back to its place.
   if (!state.fresh || !state.keeper) scrollTo(0, back?.scroll ?? 0);
   state.scroll?.();

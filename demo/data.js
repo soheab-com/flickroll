@@ -1,6 +1,7 @@
 import { filePreview, pdfFile, textFile } from '../src/files/index.js';
+import { lockName } from './locks.js';
 import PHOTOS from './photos.json';
-import { icon } from './ui.js';
+import { asset, icon } from './ui.js';
 
 const all = PHOTOS.map(({ id, width, height, color, placeholder, by }) => ({
   f: id,
@@ -13,6 +14,9 @@ const all = PHOTOS.map(({ id, width, height, color, placeholder, by }) => ({
 const P = Object.fromEntries(
   ['coast', 'autumn', 'night'].map((name) => [name, all.filter(({ f }) => f.startsWith(name))]),
 );
+// Samples. The ids are the ones Discord uses in its own documentation.
+const PASSWORD = { all: false, password: true, people: [], server: null, devices: false };
+const FRIENDS = { ...PASSWORD, people: ['80351110224678912', '82198898841029460'] };
 const now = new Date();
 const day = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 14, 12);
 const views = [412, 96, 38, 1204, 7, 55, 260, 18, 0, 73, 149, 31];
@@ -22,14 +26,14 @@ function files(album, title, from) {
     ...p,
     id: p.f,
     album: title,
-    src: `photos/${p.f}.webp`,
-    small: `photos/${p.f}-s.webp`,
+    src: asset(`photos/${p.f}.webp`),
+    small: asset(`photos/${p.f}-s.webp`),
     name: `${['harbour', 'line', 'palms', 'bay', 'van', 'breakers', 'tide', 'road', 'cafe', 'bridge', 'bench', 'ridge'][i % 12]}-${p.f.slice(-2)}.${i % 5 ? 'png' : 'jpeg'}`,
     date: day(from + Math.floor(i * 1.4)),
     views: views[n++ % views.length],
     size: (0.4 + ((i * 37) % 50) / 12).toFixed(1) + ' MB',
     video: (album === 'coast' && i === 12) || (album === 'night' && i === 0) ? '0:14' : null,
-    lock: album === 'night' ? 'Friends' : null,
+    ...(album === 'night' && { rules: FRIENDS, lock: lockName(FRIENDS) }),
   }));
 }
 const hue = (hex) => {
@@ -61,8 +65,19 @@ const makeAlbum = (about) => ({
   get locked() {
     return this.files.length > 0 && this.files.every((f) => f.lock);
   },
-  get public() {
-    return !store.hidden.includes(this.slug);
+  /** What visitors get to see of it: not the files that only open with their own link. */
+  get shown() {
+    return this.files.filter((f) => !f.secret);
+  },
+  get face() {
+    return this.shown.find((f) => !f.paper && (this.locked || !f.lock)) ?? { ...EMPTY, small: EMPTY.src };
+  },
+  /** `listed`, `link` or `hidden`. */
+  get access() {
+    return store.access[this.slug] ?? 'listed';
+  },
+  get secret() {
+    return store.secrets[this.slug];
   },
 });
 const month = (n) => day(n).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -140,7 +155,7 @@ const papers = [
   name,
   size,
   paper: name.split('.').pop(),
-  url: `files/${name}`,
+  url: asset(`files/${name}`),
   w: 1,
   h: 1,
   c: '#e9e9ec',
@@ -182,7 +197,7 @@ const moving = all
   .filter(({ f }) => MOVE[f])
   .map((m, i) => {
     const [name, seen, size, seconds, from] = MOVE[m.f],
-      at = `photos/${m.f}`;
+      at = asset(`photos/${m.f}`);
     const kind = m.f[0] === 'v' ? 'video' : 'gif';
     return {
       ...m,
@@ -207,7 +222,7 @@ const moving = all
     };
   });
 first.coast[4].album = null;
-first.coast[9].lock = 'Password';
+Object.assign(first.coast[9], { rules: PASSWORD, lock: lockName(PASSWORD) });
 /** Everything there is, with what is in the trash. */
 export const library = [...Object.values(first).flat(), ...papers, ...moving].sort((a, b) => b.date - a.date);
 /** Everything that isn't in the trash. */
@@ -241,7 +256,8 @@ export function mark(f, change) {
 const ago = (hours) => Date.now() - hours * 3600e3;
 export const store = {
   albums: [],
-  hidden: [],
+  access: {},
+  secrets: {},
   solved: [],
   links: [
     { id: 'l1', what: 'Down the coast', ends: ago(-24 * 6), opens: 12, most: 25 },
@@ -439,6 +455,15 @@ export const filters = [
     test: (f) => f.lock,
   },
   {
+    id: 'link',
+    label: 'Link only',
+    icon: svg(
+      '<path d="M10 13a5 5 0 0 0 7.500.5l3-3a5 5 0 0 0-7-7l-1.500 1.500M14 11a5 5 0 0 0-7.500-.5l-3 3a5 5 0 0 0 7 7l1.500-1.500"/>',
+    ),
+    words: ['unlisted', 'secret link'],
+    test: (f) => f.secret,
+  },
+  {
     id: 'shape',
     label: 'Shape',
     icon: svg('<rect x="3.500" y="8" width="17" height="8" rx="2"/>'),
@@ -471,7 +496,7 @@ export const sorts = [
 ];
 
 // What Flickroll needs to know about each file.
-const worker = new URL('pdf.worker.js', location.href).href;
+const worker = asset('pdf.worker.js');
 const read = (f) =>
   f.paper === 'pdf'
     ? pdfFile({ url: f.url, name: f.name, worker, load: () => import('pdfjs-dist') })
@@ -486,7 +511,13 @@ const pdfTile = (f) => {
   return t;
 };
 const badge = (f) => () => {
-  const what = f.lock ? icon('lock') : f.fav ? heart.replace('fill="none"', 'fill="currentColor"') : '';
+  const what = f.lock
+    ? icon('lock')
+    : f.secret
+      ? icon('link')
+      : f.fav
+        ? heart.replace('fill="none"', 'fill="currentColor"')
+        : '';
   if (!what) return null;
   const t = document.createElement('template');
   t.innerHTML = what;

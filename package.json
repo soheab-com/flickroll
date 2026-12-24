@@ -51,7 +51,7 @@
   "scripts": {
     "check": "tsc -p tsconfig.json",
     "demo": "node scripts/serve.mjs",
-    "build:demo": "node scripts/demo.mjs",
+    "build:site": "node scripts/site.mjs",
     "build:brand": "node brand/build.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",

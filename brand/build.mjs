@@ -26,7 +26,7 @@ const marks = [
   ),
 ].join('');
 writeFileSync(
-  'demo/icon.svg',
+  'site/icon.svg',
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><clipPath id="c"><rect width="512" height="512" rx="116"/></clipPath><g clip-path="url(#c)"><rect width="512" height="512" fill="#12393d"/><g fill="none" stroke-width="${thick}">${marks}</g></g></svg>\n`,
 );
 
@@ -69,12 +69,12 @@ const icon = {
   first: 0.62,
 };
 const teal = 'background:radial-gradient(120% 110% at 28% 12%,#2f8486 0%,#1a5a5f 42%,#0d3337 100%)}';
-await shoot(512, 512, icon, `<style>${base}${teal}</style>`, [{ path: 'demo/icon-512.png' }]);
+await shoot(512, 512, icon, `<style>${base}${teal}</style>`, [{ path: 'site/icon-512.png' }]);
 const small = await browser.newPage({ viewport: { width: 180, height: 180 } });
 await small.setContent(
-  `<style>${base}}img{width:100%;display:block}</style><img src="${inline('demo/icon-512.png', 'image/png')}">`,
+  `<style>${base}}img{width:100%;display:block}</style><img src="${inline('site/icon-512.png', 'image/png')}">`,
 );
-await small.screenshot({ path: 'demo/icon-180.png' });
+await small.screenshot({ path: 'site/icon-180.png' });
 await small.close();
 await shoot(
   1200,
@@ -96,6 +96,6 @@ ${base}color:#fff;padding:44px 0 0 60px;background:radial-gradient(90% 120% at 2
 h1{font:800 168px/.95 Anybody;font-stretch:126%;letter-spacing:-.045em;margin-left:-8px;white-space:nowrap}
 p{font:500 38px/1.2 Instrument;margin-top:10px}
 </style><h1>Flickroll</h1><p>Flick through your camera roll.</p>`,
-  [{ path: 'demo/social.jpg', options: { type: 'jpeg', quality: 90 } }],
+  [{ path: 'site/social.jpg', options: { type: 'jpeg', quality: 90 } }],
 );
 await browser.close();

@@ -2,14 +2,24 @@ import { expect, type Page, test } from '@playwright/test';
 import { touch } from './touch.js';
 
 // The demo is the whole app, so this walks through all of it.
-const at = (hash: string) => `/scratch/demo/index.html${hash}`;
+const at = (hash: string) => `/scratch/site/demo/${hash}`;
+const home = '/scratch/site/';
 const errors: string[] = [];
-test.beforeEach(({ page }) => {
-  errors.length = 0;
+const sent: string[] = [];
+test.beforeEach(({ page, baseURL }) => {
+  errors.length = sent.length = 0;
+  // It only ever fetches its own files. What people do stays in their browser.
+  page.on('request', (request) => {
+    const own = request.url().startsWith(`${baseURL}${home}`) || /^(blob|data):/.test(request.url());
+    if (!own || request.method() !== 'GET' || request.postData()) sent.push(`${request.method()} ${request.url()}`);
+  });
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
 });
-test.afterEach(() => expect(errors).toEqual([]));
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+  expect(sent).toEqual([]);
+});
 async function start(page: Page, look: 'glass' | 'material', iphone = false) {
   await page.addInitScript(
     ([look, iphone]) => {
@@ -39,7 +49,7 @@ for (const look of ['glass', 'material'] as const)
       await start(page, look, true);
       await page.goto(at('#/manage/collections'));
       for (const name of [
-        'Locks',
+        'Access',
         'Share links',
         'Public albums',
         'Stats',
@@ -81,11 +91,16 @@ for (const look of ['glass', 'material'] as const)
     test('the menu of a picture does what it says', async ({ page }) => {
       await start(page, look, true);
       await page.goto(at('#/manage'));
-      await hold(page, 0, 'Lock');
+      await hold(page, 0, 'Access');
       await page.waitForTimeout(500);
-      await page.getByRole('button', { name: 'Lock file' }).tap();
-      await expect(page.getByText('File locked')).toBeVisible();
+      await page.getByRole('switch', { name: 'Password' }).tap();
+      await page.getByRole('button', { name: 'Save' }).tap();
+      await expect(page.getByText('Type a password')).toBeVisible();
+      await page.getByLabel('New password').fill('secret');
+      await page.getByRole('button', { name: 'Save' }).tap();
+      await expect(page.getByText('Saved')).toBeVisible();
       await expect(page.locator('.flk-tile[data-index="0"] .flk-badge')).toHaveCount(1);
+      expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('secret"');
       await page.waitForTimeout(500);
       await hold(page, 1, 'Add to album');
       await page.waitForTimeout(500);
@@ -98,13 +113,13 @@ for (const look of ['glass', 'material'] as const)
       await page.getByRole('button', { name: 'Done' }).tap();
       await page.goto(at('#/manage/collections'));
       await expect(page.locator('.card b').last()).toHaveText('<b>Mine</b>');
-      await page.goto(at('#/manage/locks'));
-      await expect(page.getByRole('heading', { name: 'Password' })).toBeVisible();
+      await page.goto(at('#/manage/access'));
+      await expect(page.getByRole('heading', { name: /^Password/ }).first()).toBeVisible();
     });
 
     test('the start page flicks, and opens what is tapped', async ({ page }) => {
       await start(page, look, true);
-      await page.goto(at(''));
+      await page.goto(home);
       const top = page.locator('.start-top');
       const color = () => top.evaluate((element) => element.style.getPropertyValue('--shade'));
       const before = await color();
@@ -116,7 +131,7 @@ for (const look of ['glass', 'material'] as const)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
       await page.touchscreen.tap(195, 200);
       await expect(page.locator('.flk-viewer')).toHaveCount(1);
-      await expect(page).toHaveURL(/#\/manage$/);
+      await expect(page).toHaveURL(/\/demo\/#\/manage$/);
     });
   });
 
@@ -133,7 +148,8 @@ test('settings and share links are kept', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.row')).toHaveCount(2);
   await page.goto(at('#/manage/public'));
-  await page.getByRole('switch', { name: 'Show Leaf season' }).tap();
+  await page.getByRole('button', { name: 'Listed: who sees Leaf season' }).tap();
+  await page.getByRole('menuitemradio', { name: 'Hidden' }).tap();
   await page.getByRole('link', { name: 'View' }).tap();
   await expect(page.locator('.stack a')).toHaveCount(2);
 });
@@ -151,7 +167,7 @@ test('the roll keeps its place and colour through a reload, from the first frame
     };
     requestAnimationFrame(look);
   });
-  await page.goto(at(''));
+  await page.goto(home);
   const roll = page.locator('.start-roll');
   await expect(roll).toBeVisible();
   const finger = await touch(page);
@@ -166,7 +182,7 @@ test('the roll keeps its place and colour through a reload, from the first frame
   expect([await place(), await color()]).toEqual(before);
   expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual([before[1]]);
   // Also after a visit to the library.
-  await page.getByRole('link', { name: 'Open the library' }).tap();
+  await page.getByRole('link', { name: 'Open the demo' }).tap();
   await expect(page.locator('.flk-header h1')).toHaveText('Library');
   await page.goBack();
   await expect(roll).toBeVisible();
@@ -175,4 +191,117 @@ test('the roll keeps its place and colour through a reload, from the first frame
     'href',
     /github\.com\/soheab-com\/flickroll$/,
   );
+});
+
+test('Discord people and servers are chosen by their id', async ({ page }) => {
+  await start(page, 'glass', true);
+  await page.goto(at('#/manage'));
+  await hold(page, 0, 'Access');
+  await page.waitForTimeout(500);
+  await page.getByRole('switch', { name: 'Discord people' }).tap();
+  const field = page.getByLabel('Discord user ID');
+  await field.fill('someone');
+  await page.getByRole('button', { name: 'Add', exact: true }).tap();
+  await expect(page.getByText('not a name')).toBeVisible();
+  // Several at once, also as a mention.
+  await field.fill('80351110224678912, <@82198898841029460>');
+  await page.getByRole('button', { name: 'Add', exact: true }).tap();
+  await expect(page.locator('.tag')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Remove 80351110224678912' }).tap();
+  await page.getByRole('switch', { name: 'Discord server' }).tap();
+  await page.getByRole('button', { name: 'Save' }).tap();
+  await expect(page.getByText('A server ID is a number')).toBeVisible();
+  await page.getByLabel('Discord server ID').fill('197038439483310086');
+  await page.getByRole('button', { name: 'All are needed' }).tap();
+  await expect(page.locator('.outcome')).toHaveText('Asks for: 1 person on Discord and Discord server …0086.');
+  await page.getByRole('button', { name: 'Save' }).tap();
+  // It's all still there the next time.
+  await page.reload();
+  await page.waitForTimeout(700);
+  await hold(page, 0, 'Access');
+  await page.waitForTimeout(500);
+  await expect(page.locator('.tag')).toHaveText('82198898841029460');
+  await expect(page.getByLabel('Discord server ID')).toHaveValue('197038439483310086');
+  await expect(page.getByRole('button', { name: 'All are needed' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a link only file is left out of its album and opens with its own link', async ({ page }) => {
+  await start(page, 'glass', true);
+  const inAlbum = async () => {
+    await page.goto(at('#/albums/coast'));
+    await expect(page.locator('.lede')).toBeVisible();
+    return page.locator('.lede').innerText();
+  };
+  expect(await inAlbum()).toContain('19 pictures');
+  await page.goto(at('#/manage'));
+  await expect(page.locator('.flk-tile').first()).toHaveAttribute('aria-label', 'harbour-01.jpeg');
+  await hold(page, 0, 'Access');
+  await page.waitForTimeout(500);
+  await page.getByRole('switch', { name: 'Link only' }).tap();
+  const link = async () => (await page.locator('.own').innerText()).replace(/^.*#/, '#');
+  const first = await link();
+  expect(first).toMatch(/^#\/f\/[\w-]{22}$/);
+  await page.getByRole('button', { name: 'Save' }).tap();
+  await expect(page.getByText('Saved')).toBeVisible();
+  expect(await inAlbum()).toContain('18 pictures');
+  // Guessing its name does not work, its link does.
+  await page.goto(at('#/open/coast-01'));
+  await expect(page.getByText('This link doesn’t work')).toBeVisible();
+  await page.goto(at(first));
+  await expect(page.locator('.flk-viewer')).toHaveCount(1);
+  await expect(page.locator('.pagehead h1')).toHaveText('harbour-01.jpeg');
+  // A new link ends the old one.
+  await page.goto(at('#/manage/access'));
+  await page.getByRole('button', { name: 'Change who can open harbour-01.jpeg' }).tap();
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'New link' }).tap();
+  const second = await link();
+  expect(second).not.toBe(first);
+  await page.getByRole('button', { name: 'Save' }).tap();
+  await page.waitForTimeout(600);
+  await page.goto(at(first));
+  await expect(page.getByText('This link doesn’t work')).toBeVisible();
+  await page.goto(at(second));
+  await expect(page.locator('.flk-viewer')).toHaveCount(1);
+});
+
+test('an album can be link only too, and a locked file in an album shows nothing of itself', async ({ page }) => {
+  await start(page, 'glass', true);
+  await page.goto(at('#/albums/coast'));
+  const shut = page.locator('.flk-tile[aria-label="Locked"]');
+  await expect(shut).toHaveCount(1);
+  await shut.scrollIntoViewIfNeeded();
+  await shut.tap();
+  await expect(page.getByText('This file is locked')).toBeVisible();
+  await page.getByLabel('Password').fill('anything');
+  await page.getByRole('button', { name: 'Open' }).tap();
+  await expect(page.locator('.flk-viewer')).toHaveCount(1);
+  await page.goto(at('#/manage/public'));
+  await page.getByRole('button', { name: 'Listed: who sees Leaf season' }).tap();
+  await page.getByRole('menuitemradio', { name: 'Link only' }).tap();
+  const token = await page.evaluate(() => JSON.parse(localStorage.getItem('flickroll-demo:store')!).secrets.autumn);
+  await page.goto(at('#/albums/autumn'));
+  await expect(page.getByText('This link doesn’t work')).toBeVisible();
+  await page.goto(at(`#/a/${token}`));
+  await expect(page.locator('.lede')).toContainText('11 pictures');
+});
+
+test('two browsers never see each other', async ({ browser, page, baseURL }) => {
+  await start(page, 'glass');
+  await page.goto(at('#/manage'));
+  await hold(page, 1, 'Favourite');
+  await expect(page.getByText('Added to favourites')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('flickroll-demo:marks'))).toContain('"fav":true');
+  const other = await browser.newContext({ baseURL: baseURL! });
+  const visitor = await other.newPage();
+  await visitor.goto(at('#/manage'));
+  await expect(visitor.locator('.flk-tile').first()).toBeVisible();
+  expect(await visitor.evaluate(() => localStorage.getItem('flickroll-demo:marks'))).toBeNull();
+  await other.close();
+});
+
+test('old links to the demo still work', async ({ page }) => {
+  await page.goto(`${home}#/manage/stats`);
+  await expect(page).toHaveURL(/\/demo\/#\/manage\/stats$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stats');
 });

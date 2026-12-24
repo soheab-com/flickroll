@@ -1,7 +1,8 @@
 // The two looks, their palettes and settings. Everything is a CSS variable, so switching never re-renders.
 import { setHaptics } from '../src/index.js';
-import { scheme } from './vendor/material-colours.js';
 
+/** Works out Material's colours. It's big, so it only loads for that look. */
+let scheme = null;
 const root = document.documentElement,
   KEY = 'flickroll-demo:look';
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -122,6 +123,7 @@ for (const [name, value] of Object.entries(shapes)) root.style.setProperty(`--sh
 
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
 export function schemeVars(hex, isDarkNow = isDark()) {
+  if (!scheme) return '';
   return Object.entries(scheme(hex, isDarkNow, look.variant))
     .map(([k, v]) => `--m-${kebab(k)}:${v}`)
     .join(';');
@@ -139,7 +141,13 @@ export function apply() {
     '--quick': `${fast.ms}ms ${fast.easing}`,
     '--round': look.round,
   };
-  if (look.look === 'material') {
+  if (look.look === 'material' && !scheme) {
+    // The first frame has the colours from last time. These come right after.
+    void import('./vendor/material-colours.js').then((made) => {
+      ({ scheme } = made);
+      apply();
+    });
+  } else if (look.look === 'material') {
     for (const [k, v] of Object.entries(scheme(seed(), now === 'dark', look.variant))) set[`--m-${kebab(k)}`] = v;
     root.style.removeProperty('--accent');
     root.style.removeProperty('--on-accent');

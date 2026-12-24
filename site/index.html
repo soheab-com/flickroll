@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Flickroll: flick through your camera roll</title>
+<meta name="description" content="A photo library for the web that works like the one on your phone. Pinch it, hold it, throw it around.">
+<link rel="canonical" href="https://soheab.com/flickroll/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#1a5a5f">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Flickroll">
+<meta property="og:title" content="Flick through your camera roll">
+<meta property="og:description" content="A photo library for the web that works like the one on your phone. Pinch it, hold it, throw it around.">
+<meta property="og:url" content="https://soheab.com/flickroll/">
+<meta property="og:image" content="https://soheab.com/flickroll/social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A roll of printed photos unrolling under the word Flickroll">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // The app used to be here.
+  if (/^#\/(manage|albums|open|[af])\b/.test(location.hash)) location.replace(`demo/${location.hash}`);
+  // Before the first frame: the look, theme and colours from last time, so nothing flashes in another theme.
+  try {
+    const last = JSON.parse(localStorage.getItem('flickroll-demo:paint'));
+    if (last) {
+      const root = document.documentElement;
+      const theme = last.mode === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : last.mode;
+      Object.assign(root.dataset, { look: last.look, theme, shapes: last.shapes });
+      // Saved colours of the other theme would be wrong, so then only the plain background is used.
+      if (theme === last.theme) root.style.cssText = last.css;
+      root.style.colorScheme = theme;
+    }
+  } catch {}
+  // And on the first page the colour the roll had.
+  try {
+    const roll = JSON.parse(sessionStorage.getItem('flickroll-demo:roll'));
+    if (roll && /^rgb\([\d ]+\)$/.test(roll.color)) {
+      const style = document.createElement('style');
+      style.id = 'first-paint';
+      style.textContent = `html,body{background:${roll.color}!important}#page{background:linear-gradient(${roll.color} ${Number(roll.height)}px,var(--surface) 0)!important}`;
+      document.head.append(style);
+    }
+  } catch {}
+</script>
+<link rel="stylesheet" href="start.css">
+</head>
+<body>
+<div id="page"></div>
+<noscript>Flickroll needs JavaScript to show you around.</noscript>
+<script type="module" src="start.js"></script>
+</body>
+</html>

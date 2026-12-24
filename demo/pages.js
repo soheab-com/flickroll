@@ -1,8 +1,8 @@
 // Everything behind Collections. Each page gets what it needs from app.js and draws itself again after a change.
-import { icons, mountGrid, mountHeader, openViewer, setHaptics } from '../src/index.js';
+import { icons, mountGrid, mountHeader, openMenu, openViewer, setHaptics } from '../src/index.js';
 import { albums, bytes, library, live, log, mark, photo, save, startOver, store } from './data.js';
 import { change } from './look.js';
-import { el, github, icon, REPO, toast } from './ui.js';
+import { asset, el, github, icon, REPO, toast } from './ui.js';
 
 const day = 864e5;
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
@@ -66,41 +66,73 @@ const lockGroups = () => {
 
 export const pages = [
   {
-    id: 'locks',
+    id: 'access',
     icon: 'lock',
-    title: 'Locks',
-    count: () => lockGroups().length,
-    draw({ main, head, draw, go }) {
+    title: 'Access',
+    count: () => live().filter((f) => f.lock || f.secret).length,
+    draw({ main, head, draw, go, access, copy, linkTo, state }) {
+      state.changed = draw;
       head();
       const groups = lockGroups();
-      if (!groups.length) return main.append(none('Nothing is locked', 'Hold a picture and choose Lock.'));
+      const own = live().filter((f) => f.secret);
+      if (!groups.length && !own.length)
+        return main.append(none('Everything is open', 'Hold a picture and choose Access to change who can open it.'));
+      const line = (f, end) => {
+        const made = row({
+          tag: end ? 'div' : 'button',
+          lead: thumb(f),
+          name: f.name,
+          detail: f.album ?? 'Not in an album',
+          end,
+        });
+        if (!end) made.onclick = () => access([f]);
+        return made;
+      };
       for (const [name, files] of groups) {
         const open = () => {
-          const before = files.map((f) => f.lock);
-          for (const f of files) mark(f, { lock: null });
-          log('lock-open', `${name} no longer locks ${plural(files.length, 'file')}`);
+          const before = files.map(({ lock, rules }) => ({ lock, rules }));
+          for (const f of files) mark(f, { lock: null, rules: null });
+          log(
+            'lock-open',
+            `${plural(files.length, 'file')} no longer ${files.length === 1 ? 'asks' : 'ask'} for: ${name}`,
+          );
           draw();
           toast(`${plural(files.length, 'file')} unlocked`, () => {
             files.forEach((f, i) => {
-              mark(f, { lock: before[i] });
+              mark(f, before[i]);
             });
             draw();
           });
         };
-        const rows = files.slice(0, 4).map((f) => {
-          const made = row({ tag: 'button', lead: thumb(f), name: f.name, detail: f.album ?? 'Not in an album' });
-          made.onclick = () => go('#/manage', { wantsOpen: f.id });
-          return made;
-        });
+        const rows = files.slice(0, 4).map((f) => line(f));
         if (files.length > 4) {
           const all = row({ tag: 'button', lead: icon2('images'), name: `All ${files.length} files` });
           all.onclick = () => go('#/manage', { wantsFilter: { locked: ['locked'] } });
           rows.push(all);
         }
         const made = block(name, rows);
-        made.querySelector('h2').append(small('Unlock', open, `Unlock everything behind ${name}`));
+        const buttons = el('<span class="pair"></span>');
+        buttons.append(
+          small('Change', () => access(files), `Change who can open what asks for ${name}`),
+          small('Unlock', open, `Unlock what asks for ${name}`),
+        );
+        made.querySelector('h2').append(buttons);
         main.append(made);
       }
+      if (own.length)
+        main.append(
+          block(
+            'Link only',
+            own.map((f) => {
+              const end = el('<span class="pair"></span>');
+              end.append(
+                small('Copy link', () => copy(linkTo(f), 'Link copied'), `Copy the link to ${f.name}`),
+                small('Change', () => access([f]), `Change who can open ${f.name}`),
+              );
+              return line(f, end);
+            }),
+          ),
+        );
       main.append(el('<div class="foot"></div>'));
     },
   },
@@ -150,22 +182,55 @@ export const pages = [
     id: 'public',
     icon: 'eye',
     title: 'Public albums',
-    count: () => albums.filter((a) => a.public && a.files.length).length,
-    draw({ main, head }) {
+    count: () => albums.filter((a) => a.access === 'listed' && a.shown.length).length,
+    draw({ main, head, draw, look, copy, pageLink, secret }) {
       head(el(`<a class="pill glass text" href="#/albums">View</a>`));
+      const kinds = {
+        listed: ['Listed', 'eye', 'On the public page'],
+        link: ['Link only', 'link', 'Only with its own link'],
+        hidden: ['Hidden', 'lock', 'Only for you'],
+      };
       const rows = albums.map((a) => {
-        const set = (on) => {
-          store.hidden = on ? store.hidden.filter((slug) => slug !== a.slug) : [...store.hidden, a.slug];
-          log('eye', `${a.title} is ${on ? 'on the public page' : 'off the public page'}`);
+        const link = () => pageLink(a.access === 'link' ? `a/${a.secret}` : `albums/${a.slug}`);
+        const set = (access) => {
+          // Going back to a link later gives a new one, so an old link never starts to work again.
+          if (access === 'link' && a.access !== 'link') store.secrets[a.slug] = secret();
+          store.access[a.slug] = access;
+          log(kinds[access][1], `${a.title} is now ${kinds[access][0].toLowerCase()}`);
+          draw();
         };
+        const button = small(kinds[a.access][0], () =>
+          openMenu(button, `Who sees ${a.title}`, look.look, () => [
+            {
+              many: false,
+              choices: Object.entries(kinds).map(([id, [label, glyph]]) => ({
+                label,
+                icon: icon(glyph),
+                on: a.access === id,
+                closes: true,
+                pick: () => set(id),
+              })),
+            },
+            ...(a.access === 'hidden'
+              ? []
+              : [
+                  {
+                    many: false,
+                    choices: [
+                      { label: 'Copy link', icon: icon('copy'), closes: true, pick: () => copy(link(), 'Link copied') },
+                    ],
+                  },
+                ]),
+          ]),
+        );
+        button.setAttribute('aria-label', `${kinds[a.access][0]}: who sees ${a.title}`);
+        button.setAttribute('aria-haspopup', 'menu');
         const detail = !a.files.length
           ? 'Empty, so nobody sees it yet'
-          : a.locked
-            ? 'Listed, but locked'
-            : plural(a.files.length, 'file');
-        return row({ lead: thumb(a.cover), name: a.title, detail, end: toggle(a.public, `Show ${a.title}`, set) });
+          : `${kinds[a.access][2]}${a.locked ? ', and locked' : ''}`;
+        return row({ lead: thumb(a.cover), name: a.title, detail, end: button });
       });
-      main.append(block('', rows), el('<div class="foot">Visitors only see the albums that are on.</div>'));
+      main.append(block('', rows), el('<div class="foot">Files that are link only are left out of every album.</div>'));
     },
   },
   {
@@ -357,7 +422,7 @@ export const pages = [
     id: 'settings',
     icon: 'settings',
     title: 'Settings',
-    draw({ main, head, lookSheet, look, go }) {
+    draw({ main, head, lookSheet, look }) {
       head();
       const appearance = row({
         tag: 'button',
@@ -391,11 +456,12 @@ export const pages = [
       });
       again.onclick = () => {
         startOver();
-        location.hash = '#/';
+        location.hash = '#/manage';
         location.reload();
       };
-      const home = row({ tag: 'button', lead: icon2('images'), name: 'About Flickroll', detail: 'The start page' });
-      home.onclick = () => go('#/');
+      const away = (name, detail, href, lead) => Object.assign(row({ tag: 'a', lead, name, detail }), { href });
+      const home = away('About Flickroll', 'The start page', asset('.'), icon2('images'));
+      const docs = away('Docs', 'How to use it in your own site', asset('docs/'), icon2('scroll-text'));
       const code = row({
         tag: 'a',
         lead: el(github),
@@ -410,7 +476,7 @@ export const pages = [
           pref('confirm', 'Ask before deleting', 'Deleted files stay in the trash for 30 days'),
           pref('details', 'Details beside a picture', 'On wide screens'),
         ]),
-        block('Demo', [home, code, again]),
+        block('Demo', [home, docs, code, again]),
         el('<div class="foot">Everything here stays in your browser.</div>'),
       );
     },

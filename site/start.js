@@ -1,9 +1,8 @@
 // The first page: a roll of pictures to flick through, and the ways into the app.
-import { reducedMotion, tick } from '../src/index.js';
-import { live } from './data.js';
-import { change, look, onLook } from './look.js';
-import photos from './photos.json';
-import { el, github, icon, REPO } from './ui.js';
+import { change, look, onLook } from '../demo/look.js';
+import photos from '../demo/photos.json';
+import { asset, el, github, icon, REPO } from '../demo/ui.js';
+import { listenForTaps, reducedMotion, setThemeColor, tick } from '../src/index.js';
 
 // Where the roll was, for a reload. index.html reads it too, to have the colour before anything else is there.
 const ROLL = 'flickroll-demo:roll';
@@ -39,7 +38,18 @@ function shade(hex) {
   return { pale, color: `rgb(${mix(r)} ${mix(g)} ${mix(b)})` };
 }
 
-export function startPage({ page, state, lookSheet, paint, open }) {
+const page = document.querySelector('#page');
+listenForTaps();
+document.addEventListener('click', (event) => {
+  if (event.target.closest('a, button')) tick();
+});
+/** The phone's own bar takes the colour of the page behind everything. */
+function paint(color) {
+  for (const element of [document.documentElement, document.body]) element.style.backgroundColor = color;
+  setThemeColor(color);
+}
+
+{
   const go = (href, name, text, detail) =>
     `<a class="row" href="${href}">${icon(name)}<span class="grow">${text}<small>${detail}</small></span>${icon('chevron-right').replace('"i"', '"i go"')}</a>`;
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -63,7 +73,7 @@ export function startPage({ page, state, lookSheet, paint, open }) {
       <div class="start-roll" role="group" aria-label="A few of the pictures" data-flickroll-no-back></div>
       <div class="start-words">
         <div><p class="start-tag">Flick through your camera roll.</p><p>A photo library for the web that works like the one on your phone.</p></div>
-        <div class="start-ways"><a class="start-go" href="#/manage">Open the library</a><a class="start-also" href="#/albums/coast">See a public album</a></div>
+        <div class="start-ways"><a class="start-go" href="demo/#/manage">Open the demo</a><a class="start-also" href="docs/">Read the docs</a></div>
         <div class="start-pick" role="group" aria-label="Look"><button type="button" data-look="glass">Liquid Glass</button><button type="button" data-look="material">Material</button></div>
       </div>
     </header>
@@ -72,14 +82,14 @@ export function startPage({ page, state, lookSheet, paint, open }) {
       ${go('#/manage/collections', 'folder', 'Collections', 'Albums, locks, share links, stats, trash and settings')}
       ${go('#/albums', 'eye', 'Public albums', 'What visitors see')}
       ${go('#/albums/night', 'lock', 'A locked album', 'Any password works, and “wrong” shows the error')}
-      <button class="row" type="button">${icon('lightbulb')}<span class="grow">Appearance<small>Colours, glass, movement, light and dark</small></span>${icon('chevron-right').replace('"i"', '"i go"')}</button>
+      ${go('demo/#/manage/settings', 'settings', 'Settings', 'Colours, glass, movement, light and dark')}
+      ${go('docs/', 'scroll-text', 'Docs', 'How to use it in your own site')}
       <a class="row" href="${REPO}" target="_blank" rel="noopener">${github}<span class="grow">GitHub<small>The code of Flickroll and of this demo</small></span>${icon('chevron-right').replace('"i"', '"i go"')}</a>
     </div></section>
     <section class="block"><h2>Things to try</h2><dl class="start-tips">${tips.map(([what, how]) => `<div><dt>${what}</dt><dd>${how}</dd></div>`).join('')}</dl></section>
     <section class="block start-credits"><h2>Pictures</h2><p></p></section></main>`);
   root.querySelector('.start-credits p').textContent =
     `This is a demo with sample files, and what you change stays in your browser. Photos from Unsplash by ${new Intl.ListFormat('en').format(people)}. Clips from Big Buck Bunny and Sintel, © Blender Foundation, CC BY 3.0, shortened.`;
-  root.querySelector('button.row').onclick = lookSheet;
 
   const top = root.querySelector('.start-top');
   const word = top.querySelector('h1');
@@ -101,16 +111,17 @@ export function startPage({ page, state, lookSheet, paint, open }) {
     top.classList.toggle('pale', pale);
     return color;
   }
-  const here = new Set(live().map(({ id }) => id));
-  const frames = SHOWN.filter((id) => here.has(id)).map((id) => photos.find((photo) => photo.id === id));
+  const frames = SHOWN.map((id) => photos.find((photo) => photo.id === id));
   let dragged = false;
   const prints = frames.map((photo) => {
     const button = el('<button type="button"><img alt="" draggable="false"></button>');
     button.style.aspectRatio = `${photo.width} / ${photo.height}`;
     button.style.backgroundColor = photo.color;
     button.setAttribute('aria-label', `Open ${photo.seen}`);
-    button.firstChild.src = `photos/${photo.id}-s.webp`;
-    button.onclick = () => dragged || open(photo.id);
+    button.firstChild.src = asset(`photos/${photo.id}-s.webp`);
+    button.onclick = () => {
+      if (!dragged) location.href = `demo/#/manage/file/${photo.id}`;
+    };
     return button;
   });
   roll.append(...prints);
@@ -123,7 +134,6 @@ export function startPage({ page, state, lookSheet, paint, open }) {
   if (frames.length) wear(frames[start].color);
   page.replaceChildren(root);
   document.querySelector('#first-paint')?.remove();
-  if (!prints.length) return;
   if (was.id === frames[start].id) {
     const print = prints[start];
     const centred = print.offsetLeft - roll.offsetLeft + (print.offsetWidth - roll.clientWidth) / 2;
@@ -131,8 +141,6 @@ export function startPage({ page, state, lookSheet, paint, open }) {
     roll.scrollLeft = Math.abs(was.left - centred) < (print.offsetWidth + roll.clientWidth) / 2 ? was.left : centred;
   }
 
-  const away = new AbortController();
-  const { signal } = away;
   let middle = -1;
   function tint() {
     const centre = roll.scrollLeft + roll.clientWidth / 2;
@@ -155,7 +163,7 @@ export function startPage({ page, state, lookSheet, paint, open }) {
       // Then it starts at the beginning again.
     }
   }
-  addEventListener('pagehide', keep, { signal });
+  addEventListener('pagehide', keep);
   // The word is squeezed by the speed of the roll, and springs back.
   let seen = roll.scrollLeft;
   let speed = 0;
@@ -177,7 +185,6 @@ export function startPage({ page, state, lookSheet, paint, open }) {
       glide = Math.abs(glide) < 0.6 ? 0 : glide * 0.95;
     }
     tint();
-    if (signal.aborted) return;
     if (held || glide || Math.abs(speed) > 0.1 || Math.abs(rush) > 0.1 || Math.abs(pull) > 0.05) wake();
     else word.style.setProperty('--rush', '0');
   }
@@ -192,32 +199,19 @@ export function startPage({ page, state, lookSheet, paint, open }) {
     glide = 0;
     if (event.pointerType === 'mouse' && !event.button) held = { x: event.clientX, from: roll.scrollLeft };
   });
-  addEventListener(
-    'pointermove',
-    (event) => {
-      if (!held || (!dragged && Math.abs(event.clientX - held.x) < 5)) return;
-      dragged = true;
-      roll.classList.add('held');
-      roll.scrollLeft = held.from - (event.clientX - held.x);
-      wake();
-    },
-    { signal },
-  );
-  addEventListener(
-    'pointerup',
-    () => {
-      if (!held) return;
-      held = null;
-      roll.classList.remove('held');
-      if (dragged && !reducedMotion()) glide = Math.max(-70, Math.min(70, speed));
-      wake();
-    },
-    { signal },
-  );
-  state.leave = () => {
-    keep();
-    away.abort();
-    cancelAnimationFrame(frame);
-  };
+  addEventListener('pointermove', (event) => {
+    if (!held || (!dragged && Math.abs(event.clientX - held.x) < 5)) return;
+    dragged = true;
+    roll.classList.add('held');
+    roll.scrollLeft = held.from - (event.clientX - held.x);
+    wake();
+  });
+  addEventListener('pointerup', () => {
+    if (!held) return;
+    held = null;
+    roll.classList.remove('held');
+    if (dragged && !reducedMotion()) glide = Math.max(-70, Math.min(70, speed));
+    wake();
+  });
   tint();
 }

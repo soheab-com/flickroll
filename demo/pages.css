@@ -1,0 +1,30 @@
+/* The pages behind Collections */
+.pagehead { gap: 10px; } .pagehead a.pill:first-child { margin-left: -4px; }
+.block > h2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.small { flex: none; min-height: 36px; padding: 0 15px; border-radius: 18px; font-size: 15px; font-weight: 600; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); position: relative; } .small::after { content: ''; position: absolute; inset: -4px 0; }
+.row .grow > span:first-child { overflow-wrap: anywhere; } .thumb-row { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--raised); }
+.thumb-paper { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 9%, transparent); font-size: 12px; font-weight: 700; }
+.numbers { display: flex; gap: 10px 34px; flex-wrap: wrap; padding: 4px var(--pad) 26px; color: var(--soft); } .numbers b { display: block; font-size: 32px; font-weight: 720; line-height: 1.1; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.part { display: block; height: 6px; margin: 7px 0 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 9%, transparent); overflow: hidden; } .part i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.twins { padding: 0 var(--pad) 34px; max-width: 760px; } .twins > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; } .twins figure { margin: 0; font-size: 15px; color: var(--soft); } .twins img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 16px; margin-bottom: 8px; } .twins b { display: block; color: var(--ink); overflow-wrap: anywhere; }
+.inline { display: flex; gap: 8px; } .pane .field { background: light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .1)); }
+.side-link .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A tap on a picture is a tap on the link or button it is in. On iPhones the picture can take the first tap for itself. */
+@media (hover: none) { :is(a, button) img { pointer-events: none; -webkit-touch-callout: none; } }
+
+/* Access */
+.pane h3 { margin: 6px 0 -4px; font-size: 16px; font-weight: 650; } .outcome { min-height: 1.4em; }
+.more { display: grid; gap: 9px; padding: 2px 16px 14px 51px; } .more .field { flex: 1; width: 100%; height: 46px; box-sizing: border-box; } .more .inline { align-items: center; }
+.more .err { margin: 0; font-size: 14px; color: var(--red); } .more .err:empty { display: none; }
+.pair { display: flex; flex-wrap: wrap; gap: 8px; } .own { margin: 0; font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; } .tags:empty { display: none; }
+.tag { display: inline-flex; align-items: center; min-height: 34px; padding-left: 13px; border-radius: 17px; background: color-mix(in srgb, var(--ink) 11%, transparent); font-size: 14px; font-weight: 560; font-variant-numeric: tabular-nums; }
+.tag button { display: grid; place-items: center; width: 36px; height: 36px; } .tag svg.i { width: 15px; height: 15px; }
+.help { font-size: 14px; color: var(--soft); } .help summary { cursor: pointer; padding: 6px 0; color: var(--accent); font-weight: 600; } .help p { margin: 0; }
+.shut-tile { display: grid; place-items: center; width: 100%; height: 100%; background: var(--raised); color: var(--soft); }
+.one .flk-grid { max-width: 900px; margin-inline: auto; }
+.pagehead:has(> .text) h1 { font-size: clamp(24px, 7.2vw, 30px); }
+/* A message must not lie over the buttons of a sheet. */
+body:has(.lg-sheet) #toasts { bottom: auto; top: calc(var(--top) + 14px); }
+@media (min-width: 900px) { .manage .block > h2 { max-width: calc(760px + 2 * var(--pad)); } }

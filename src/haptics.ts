@@ -126,7 +126,8 @@ export function listenForTaps() {
 /** Play a tick. Returns whether one can play right now. */
 export function tick(kind: Tick = 'light'): boolean {
   if (!allowed) return false;
-  if (canVibrate()) return navigator.vibrate(PATTERNS[kind]);
+  // Before anyone has touched the page there's nothing to answer, and browsers refuse it with a warning.
+  if (canVibrate()) return navigator.userActivation?.hasBeenActive !== false && navigator.vibrate(PATTERNS[kind]);
   if (!tapping || !label || label.firstChild) return false;
   const flip = document.createElement('input');
   flip.type = 'checkbox';

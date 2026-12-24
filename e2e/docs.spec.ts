@@ -76,3 +76,40 @@ test('search and colours answer right away', async ({ page }) => {
   await theme.getByLabel('Accent', { exact: true }).fill('#00aa55');
   await expect(page.locator('[data-code=theme] code')).toContainText('--flk-accent: #00aa55;');
 });
+
+test('nothing is cut off on a small phone, and a link to a section lands on it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`${docs}#styling`);
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+    0,
+  );
+  expect(await page.evaluate(() => visualViewport!.width)).toBe(320);
+  const heading = (await page.locator('#styling h2').boundingBox())!;
+  expect(heading.y).toBeGreaterThan(110);
+  expect(heading.y).toBeLessThan(260);
+  await expect(page.locator('.contents summary')).toHaveText('Styling');
+});
+
+test('on a phone the contents say where you are and take you anywhere', async ({ page }) => {
+  await page.goto(docs);
+  const bar = page.locator('.contents summary');
+  await expect(bar).toHaveText('On this page');
+  await expect(page.locator('.contents ol')).toBeHidden();
+  await bar.tap();
+  await page.getByRole('link', { name: 'Styling', exact: true }).tap();
+  await expect(page.locator('.contents ol')).toBeHidden();
+  await expect(bar).toHaveText('Styling');
+  await expect(bar).toBeInViewport();
+  // The heading isn't hidden under the bars.
+  await expect
+    .poll(async () => {
+      const heading = (await page.locator('#styling h2').boundingBox())!;
+      const above = (await page.locator('.contents').boundingBox())!;
+      return heading.y - (above.y + above.height);
+    })
+    .toBeGreaterThan(0);
+  await bar.tap();
+  await page.touchscreen.tap(195, 820);
+  await expect(page.locator('.contents ol')).toBeHidden();
+});

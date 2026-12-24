@@ -1160,10 +1160,16 @@ addEventListener('resize', () => {
   wait = setTimeout(retitle, 80);
 });
 let last = look.look;
+let worn = JSON.stringify(theme());
 onLook(() => {
   tintCards();
-  state.grid?.setLook(theme());
-  state.header?.setLook(look.look);
+  // Colours are variables, so only another look or movement needs new tiles.
+  const next = JSON.stringify(theme());
+  if (next !== worn) {
+    worn = next;
+    state.grid?.setLook(theme());
+    state.header?.setLook(look.look);
+  }
   state.header?.setEdges(look.edges);
   paintPage();
   goingBack.setStyle(look.look === 'material' ? 'predictive' : 'slide');

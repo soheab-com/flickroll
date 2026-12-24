@@ -34,7 +34,9 @@ async function start(page: Page, look: 'glass' | 'material', iphone = false) {
 }
 async function hold(page: Page, index: number, choice: string) {
   const finger = await touch(page);
-  const box = (await page.locator(`.flk-tile[data-index="${index}"]`).boundingBox())!;
+  const tile = page.locator(`.flk-tile[data-index="${index}"]`);
+  await expect(tile).toBeVisible();
+  const box = (await tile.boundingBox())!;
   const from = [box.x + box.width / 2, box.y + box.height / 2] as const;
   await finger.down(from);
   await page.waitForTimeout(700);

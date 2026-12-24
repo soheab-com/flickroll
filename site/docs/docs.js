@@ -130,7 +130,11 @@ const examples = {
   },
   moving: (figure) => show(figure, ['v-bunny', 'g-hop'].map(picture), { grid: { shape: 'whole' } }),
   async files(figure) {
-    show(figure, await Promise.all(['thumbs.py', 'schema.sql', 'config.toml'].map(text)));
+    // The room it takes, while the files are on their way.
+    figure.style.paddingTop = `${figure.clientWidth / (figure.clientWidth < 700 ? 3 : 4)}px`;
+    const files = await Promise.all(['thumbs.py', 'schema.sql', 'config.toml'].map(text));
+    figure.style.paddingTop = '';
+    show(figure, files);
   },
   playground(figure) {
     const set = { look, shape: 'square', step: 1, gap: 2, dates: true, selectable: true };
@@ -494,17 +498,28 @@ function codeFor(name) {
   };
 }
 // Each example starts when it comes near, so the page itself is there at once.
+const waiting = new Set(document.querySelectorAll('[data-live]'));
+function begin(figure) {
+  if (!waiting.delete(figure)) return;
+  near.unobserve(figure);
+  void examples[figure.dataset.live](figure);
+}
 const near = new IntersectionObserver(
   (entries) => {
-    for (const { isIntersecting, target } of entries)
-      if (isIntersecting) {
-        near.unobserve(target);
-        examples[target.dataset.live](target);
-      }
+    for (const { isIntersecting, target } of entries) if (isIntersecting) begin(target);
   },
-  { rootMargin: '500px' },
+  { rootMargin: '700px' },
 );
-for (const figure of document.querySelectorAll('[data-live]')) near.observe(figure);
+for (const figure of waiting) near.observe(figure);
+/** Examples get their height when they start. Everything above a section has to have it, or a jump there misses. */
+function beginAbove(section) {
+  for (const figure of [...waiting])
+    if (
+      section.compareDocumentPosition(figure) &
+      (Node.DOCUMENT_POSITION_PRECEDING | Node.DOCUMENT_POSITION_CONTAINED_BY)
+    )
+      begin(figure);
+}
 
 const buttons = document.querySelectorAll('button[data-look]');
 function pick(next) {
@@ -554,14 +569,29 @@ for (const section of document.querySelectorAll('main > section')) {
   self.setAttribute('aria-label', `Link to ${heading.textContent}`);
   heading.append(self);
   link.addEventListener('click', () => {
+    beginAbove(section);
     if (!wide.matches) contents.open = false;
   });
 }
+const where = contents.querySelector('.where');
+// On a phone it lies over the page, so a tap next to it or Escape puts it away.
+addEventListener('pointerdown', ({ target }) => {
+  if (!wide.matches && contents.open && !contents.contains(target)) contents.open = false;
+});
+addEventListener('keydown', ({ key }) => {
+  if (key !== 'Escape' || wide.matches || !contents.open) return;
+  contents.open = false;
+  contents.querySelector('summary').focus();
+});
+contents.addEventListener('toggle', () => {
+  if (contents.open && !wide.matches) contents.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+});
 const seen = new Set();
 const reading = new IntersectionObserver(
   (entries) => {
     for (const { isIntersecting, target } of entries) isIntersecting ? seen.add(target) : seen.delete(target);
     const first = [...links.keys()].find((section) => seen.has(section));
+    where.textContent = links.get(first)?.textContent ?? 'On this page';
     for (const [section, link] of links)
       if (section === first) link.setAttribute('aria-current', 'true');
       else link.removeAttribute('aria-current');
@@ -569,3 +599,10 @@ const reading = new IntersectionObserver(
   { rootMargin: '-160px 0px -45% 0px' },
 );
 for (const section of links.keys()) reading.observe(section);
+
+// Opened with a link to one section: go there again now that everything above it has its height.
+const asked = location.hash && document.querySelector(`main > ${CSS.escape(location.hash.slice(1)).replace(/^/, '#')}`);
+if (asked) {
+  beginAbove(asked);
+  requestAnimationFrame(() => asked.scrollIntoView({ behavior: 'instant' }));
+}

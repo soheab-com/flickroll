@@ -1,0 +1,92 @@
+# Shoebox
+
+A photo library for the web that works like the one on your phone. A grid you can pinch, swipe across to select, and a viewer you can throw around. Plain TypeScript and CSS with no dependencies, so it works with any framework or none.
+
+It comes in two looks: Liquid Glass, after iOS, and Material Expressive, after Android. Each brings its own way to go back.
+
+> Not released yet. The API can still change.
+
+## Quick start
+
+```ts
+import { mountGrid, openViewer } from '@soheab-com/shoebox';
+import '@soheab-com/shoebox/shoebox.css';
+
+const grid = mountGrid(document.querySelector('#photos')!, {
+  items: [{ id: '1', src: '/1.jpg', thumb: '/1-small.jpg', width: 3000, height: 2000, alt: 'A boat at sea' }],
+  selectable: true,
+  onOpen: (index) => openViewer(grid, { index, info: (photo) => describe(photo) }),
+});
+```
+
+## What it does
+
+**Grid**
+- Pinch, or Ctrl and the wheel: pictures follow your fingers and blend into the next size. The page itself never zooms.
+- Squares, or whole pictures in rows.
+- Select by holding, swiping across, dragging a box, or with Shift, Ctrl and Command.
+- Only pictures near the screen exist, so thousands are fine.
+
+**Viewer**
+- Pictures grow out of the grid and shrink back into it.
+- Swipe from anywhere on the screen, not only on the picture. Past the last one you go back.
+- Pull down to close, up for details that follow your finger, double-tap or pinch to zoom, scrub along the filmstrip.
+- Every movement is a spring you can catch midway.
+
+**Going back**
+- `mountBackGesture` adds a swipe back to any page, from anywhere on it. `slide` is how iPhones do it, `predictive` is Android's, with the shrinking page and the arrow.
+- `snapshot` makes the picture of the previous page that shows behind it.
+
+Keyboard, screen readers, Reduce Motion and Reduce Transparency are supported.
+
+## Going back
+
+```ts
+import { mountBackGesture, snapshot } from '@soheab-com/shoebox';
+
+// When leaving a page:
+previous = snapshot(page);
+
+mountBackGesture({
+  page,
+  style: 'slide',
+  preview: () => previous,
+  onBack: () => router.back(),
+});
+```
+
+Mark bars that are fixed to the screen with `data-shoebox-fixed`, and sticky ones with `data-shoebox-fixed="sticky"`, so they stay in place while the page moves.
+
+Swipes that start within 20 pixels of the edge are left to the browser: iOS Safari and Android have their own gesture there and don't let a website replace it.
+
+## Styling
+
+Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-raised`, `--sbx-accent`, `--sbx-on-accent`, `--sbx-glass`, `--sbx-blur`, `--sbx-rim`, `--sbx-panel`, `--sbx-page`, `--sbx-quick`, `--sbx-z-index`. For Material also `--sbx-tonal`, `--sbx-bar`, `--sbx-key`, `--sbx-selected`, `--sbx-arrow` and `--sbx-arrow-armed`, each with an `--sbx-on-…` text colour where it has text. The styles sit in the `shoebox` cascade layer, so your own rules win.
+
+## Code map
+
+| File | What it does |
+| --- | --- |
+| `src/layout.ts` | Where every picture goes, and which one is where. No DOM |
+| `src/grid.ts` | Tiles, zooming, selecting, keyboard |
+| `src/viewer.ts` | The viewer: gestures, details, filmstrip |
+| `src/back.ts` | Going back, the arrow, snapshots |
+| `src/spring.ts` | Springs, the rubber band, finger speed |
+
+## Developing
+
+```sh
+npm install
+npm run demo       # http://127.0.0.1:4173/examples/
+npm run check && npm run lint && npm test
+npm run test:e2e   # real touch input in Chromium
+npm run build
+```
+
+## Disclaimer
+
+Not affiliated with Apple or Google. iOS, Android and Material Design are trademarks of their owners.
+
+## License
+
+[MPL-2.0](LICENSE)

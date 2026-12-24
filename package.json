@@ -1,0 +1,65 @@
+{
+  "name": "@soheab-com/shoebox",
+  "version": "0.1.0",
+  "description": "A photo library for the web that works like the one on your phone: a grid you pinch, swipe to select, and a viewer you can throw around. Plain TypeScript and CSS.",
+  "license": "MPL-2.0",
+  "author": "Soheab",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/soheab-com/shoebox.git"
+  },
+  "keywords": [
+    "photo gallery",
+    "image gallery",
+    "lightbox",
+    "image viewer",
+    "pinch to zoom",
+    "swipe to select",
+    "predictive back",
+    "swipe back",
+    "liquid glass",
+    "material expressive",
+    "ios",
+    "android"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./shoebox.css": "./dist/shoebox.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "demo": "node scripts/serve.mjs",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "node scripts/build.mjs",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

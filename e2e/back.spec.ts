@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test';
+import { touch } from './touch.js';
+
+for (const look of ['glass', 'material']) {
+  test.describe(look, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.goto(`/examples/?look=${look}`);
+      await page.evaluate(() => scrollTo(0, 300));
+      await page.getByText('Album 7', { exact: true }).tap();
+      await page.waitForTimeout(200);
+    });
+
+    test('swiping back shows the previous page and restores its place', async ({ page }) => {
+      const finger = await touch(page);
+      await finger.down([150, 500]);
+      await finger.move([[150, 500]], [[260, 505]]);
+      await expect(page.locator('.sbx-behind')).toContainText('Album 7');
+      if (look === 'material') await expect(page.locator('.sbx-arrow.sbx-armed')).toBeVisible();
+      await page.screenshot({ path: `test-results/back-${look}.png` });
+      await finger.move([[260, 505]], [[370, 505]]);
+      await finger.up();
+      await expect(page.getByRole('heading', { name: 'Albums' })).toBeAttached();
+      await expect(page.locator('.sbx-behind, .sbx-shade')).toHaveCount(0);
+      expect(await page.evaluate(() => scrollY)).toBe(300);
+      expect(await page.locator('#page').getAttribute('style')).toBeFalsy();
+    });
+
+    test('a short swipe stays', async ({ page }) => {
+      const finger = await touch(page);
+      await finger.swipe([150, 500], [195, 500], 10, 30);
+      await page.waitForTimeout(900);
+      await expect(page.getByRole('heading', { name: 'Album 7' })).toBeVisible();
+      await expect(page.locator('.sbx-behind, .sbx-shade, .sbx-arrow')).toHaveCount(0);
+      await expect(page.locator('.sbx-viewer')).toHaveCount(0);
+    });
+
+    test('scrolling, selecting and sideways rows are left alone', async ({ page }) => {
+      const finger = await touch(page);
+      await finger.swipe([150, 600], [170, 300]);
+      await page.waitForTimeout(300);
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(150);
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.getByText('Select').tap();
+      await finger.swipe([60, 400], [330, 400]);
+      await expect(page.locator('.sbx-behind')).toHaveCount(0);
+      await expect(page.locator('.sbx-tile[aria-pressed=true]').first()).toBeVisible();
+    });
+  });
+}

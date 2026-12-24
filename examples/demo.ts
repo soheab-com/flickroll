@@ -1,0 +1,124 @@
+import {
+  type Grid,
+  type Look,
+  mountBackGesture,
+  mountGrid,
+  openViewer,
+  type Photo,
+  snapshot,
+  type Viewer,
+} from '../src/index.js';
+
+// The pictures are drawn here, so the demo needs nothing from outside.
+const query = new URLSearchParams(location.search);
+const count = Number(query.get('n') ?? 240);
+const look = (query.get('look') ?? 'glass') as Look;
+const shapes = [
+  [3, 2],
+  [3, 2],
+  [2, 3],
+  [1, 1],
+  [16, 9],
+  [4, 5],
+] as const;
+const items: Photo[] = Array.from({ length: count }, (_, i) => {
+  const [w, h] = shapes[(i * 7) % shapes.length]!;
+  const hue = (i * 47) % 360;
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w * 100} ${h * 100}" width="${w * 100}" height="${h * 100}"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="hsl(${hue} 70% 72%)"/><stop offset="1" stop-color="hsl(${hue + 50} 65% 38%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="68%" cy="34%" r="26" fill="#fff8"/><text x="50%" y="62%" fill="#fff" font-family="sans-serif" font-weight="700" font-size="58" text-anchor="middle">${i + 1}</text></svg>`;
+  return {
+    id: `p${i + 1}`,
+    src: `data:image/svg+xml,${encodeURIComponent(drawing)}`,
+    width: w * 100,
+    height: h * 100,
+    alt: `Picture ${i + 1}`,
+    color: `hsl(${hue} 60% 55%)`,
+  };
+});
+
+const page = document.querySelector<HTMLElement>('#page')!;
+let grid: Grid<Photo> | null = null;
+let viewer: Viewer | null = null;
+let before: { scroll: number; picture: HTMLElement } | null = null;
+
+const heading = (text: string) => {
+  const header = document.createElement('header');
+  header.innerHTML = `<h1>${text}</h1>`;
+  return header;
+};
+const button = (text: string, act: () => void) => {
+  const element = document.createElement('button');
+  element.textContent = text;
+  element.onclick = act;
+  return element;
+};
+
+function albums(scroll = 0) {
+  before = null;
+  grid?.destroy();
+  grid = null;
+  const shelf = document.createElement('div');
+  shelf.className = 'shelf';
+  shelf.innerHTML = '<div></div>'.repeat(8);
+  const list = Array.from({ length: 14 }, (_, i) => {
+    const element = button(`Album ${i + 1}`, () => {
+      before = { scroll: scrollY, picture: snapshot(page) };
+      album(i + 1);
+    });
+    element.className = 'album';
+    return element;
+  });
+  page.replaceChildren(heading('Albums'), shelf, ...list);
+  scrollTo(0, scroll);
+}
+
+function album(number: number) {
+  const header = heading(`Album ${number}`);
+  page.replaceChildren(header);
+  scrollTo(0, 0);
+  grid = mountGrid(page, {
+    items,
+    look,
+    selectable: true,
+    onSelect: ({ selecting, items: chosen }) => {
+      select.textContent = selecting ? `Done (${chosen.length})` : 'Select';
+    },
+    onOpen: (index) => {
+      viewer = openViewer(grid!, {
+        index,
+        look,
+        info: (item) => {
+          const facts = document.createElement('div');
+          facts.className = 'facts';
+          facts.innerHTML = `<h2>${item.alt}</h2><p>${item.width} by ${item.height}</p><p>Drawn in the browser for this demo.</p>`;
+          return facts;
+        },
+      });
+    },
+  });
+  const select = button('Select', () => grid?.select(!grid.selecting));
+  header.append(
+    button('Shape', () => grid?.setShape(grid.shape === 'square' ? 'whole' : 'square')),
+    button('−', () => grid?.zoom(1)),
+    button('+', () => grid?.zoom(-1)),
+    select,
+  );
+}
+
+mountBackGesture({
+  page,
+  style: look === 'material' ? 'predictive' : 'slide',
+  preview: () => before?.picture ?? null,
+  enabled: () => !grid?.selecting,
+  onBack: () => albums(before?.scroll ?? 0),
+});
+albums();
+Object.assign(window, {
+  demo: {
+    get grid() {
+      return grid;
+    },
+    get viewer() {
+      return viewer;
+    },
+  },
+});

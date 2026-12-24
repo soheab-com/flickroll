@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Shoebox demo</title>
+<link rel="stylesheet" href="../src/shoebox.css">
+<style>
+  body { margin: 0; font: 17px/1.4 system-ui, sans-serif; background: Canvas; color: CanvasText; touch-action: pan-x pan-y; }
+  #page { min-height: 100svh; background: Canvas; }
+  header { padding: 18px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  h1 { flex: 1; margin: 0; font-size: 28px; }
+  header button, .album { font: inherit; padding: 9px 15px; border: 0; border-radius: 22px; background: light-dark(#ededf0, #242428); color: inherit; }
+  .album { display: block; width: calc(100% - 32px); margin: 8px 16px; padding: 22px; text-align: left; }
+  .shelf { display: flex; gap: 10px; overflow-x: auto; padding: 0 16px; } .shelf div { flex: none; width: 150px; height: 90px; border-radius: 16px; background: #8886; }
+  .facts { padding: 6px 18px 26px; } .facts h2 { margin: 0 0 8px; font-size: 20px; }
+</style>
+</head>
+<body><div id="page"></div><script type="module" src="demo.js"></script></body>
+</html>

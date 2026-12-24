@@ -1,0 +1,767 @@
+import { icons, make, scrollerOf } from './dom.js';
+import { between, type Layout, nearest, neighbour, rows, squares } from './layout.js';
+import { clamp, createSprings, mix, reducedMotion, rubberBand, type SpringOptions, springEasing } from './spring.js';
+import type { GridOptions, Photo, Shape } from './types.js';
+
+const HOLD_MS = 420;
+const SLOP = 8;
+
+const defaultSteps = {
+  square: (width: number) => (width < 560 ? [2, 3, 5, 8] : width < 1000 ? [3, 4, 6, 9] : [4, 6, 9, 14]),
+  whole: (width: number) => (width < 560 ? [250, 150, 84] : [420, 290, 170, 96]),
+};
+
+/** One arrangement of the pictures. While pinching there are two, blending into each other. */
+interface Layer {
+  readonly element: HTMLElement;
+  readonly tiles: Map<number, HTMLElement>;
+  readonly layout: Layout;
+}
+
+export interface Grid<T extends Photo> {
+  readonly element: HTMLElement;
+  readonly items: readonly T[];
+  readonly selecting: boolean;
+  readonly selected: T[];
+  readonly shape: Shape;
+  /** One step closer (-1) or further away (1). */
+  zoom(direction: -1 | 1): void;
+  setShape(shape: Shape): void;
+  setItems(items: readonly T[]): void;
+  setLook(options: Pick<GridOptions<T>, 'look' | 'gap' | 'spring'>): void;
+  select(on: boolean): void;
+  setSelected(ids: Iterable<string>): void;
+  /** Where a picture is on screen, or null when it's out of view. */
+  rectOf(index: number): DOMRect | null;
+  /** Leave a hole where a picture was, while the viewer shows it. */
+  hide(index: number | null): void;
+  /** Scroll just enough to have a picture in view. */
+  reveal(index: number): void;
+  focus(index: number): void;
+  destroy(): void;
+}
+
+export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptions<T>): Grid<T> {
+  const root = make('div', 'sbx-grid');
+  root.setAttribute('role', 'group');
+  root.setAttribute('aria-label', options.label ?? 'Pictures');
+  host.append(root);
+  const scroller = scrollerOf(root);
+  const away = new AbortController();
+  const { signal } = away;
+
+  let items = options.items;
+  let shape: Shape = options.shape ?? 'square';
+  let look = options.look ?? 'glass';
+  let gap = options.gap;
+  let spring: SpringOptions = options.spring ?? {};
+  let width = 0;
+  let step = options.step ?? 1;
+  let layer!: Layer;
+  let hidden: number | null = null;
+  let current = 0;
+  let selecting = false;
+  let selected = new Set<string>();
+  let anchor: number | null = null;
+
+  const steps = () => (options.steps?.[shape] ?? defaultSteps[shape])(width);
+  const space = () => gap ?? (look === 'material' ? 4 : 2);
+  const viewport = () => (scroller === document.scrollingElement ? innerHeight : scroller.clientHeight);
+  const viewportTop = () => (scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top);
+
+  function arrange(at: number): Layout {
+    const list = steps();
+    const size = list[clamp(at, 0, list.length - 1)] ?? 3;
+    return shape === 'square'
+      ? squares(items.length, width, size, space())
+      : rows(
+          items.map((item) => item.width / item.height),
+          width,
+          size,
+          space(),
+        );
+  }
+
+  // Tiles ------------------------------------------------------------------------------------------------------------
+
+  function decorate(tile: HTMLElement, index: number) {
+    const item = items[index]!;
+    tile.classList.toggle('sbx-away', index === hidden);
+    tile.tabIndex = index === current ? 0 : -1;
+    if (selecting) tile.setAttribute('aria-pressed', String(selected.has(item.id)));
+    else tile.removeAttribute('aria-pressed');
+  }
+
+  function createTile(index: number, urgent: boolean): HTMLElement {
+    const item = items[index]!;
+    const tile = make('button', 'sbx-tile');
+    tile.type = 'button';
+    tile.dataset.index = String(index);
+    tile.setAttribute('aria-label', [item.alt ?? item.id, item.duration].filter(Boolean).join(', '));
+    if (item.color) tile.style.backgroundColor = item.color;
+    if (item.render) {
+      const face = item.render('grid');
+      face.classList.add('sbx-face');
+      tile.append(face);
+    } else {
+      if (item.placeholder) tile.style.backgroundImage = `url("${item.placeholder}")`;
+      const image = make('img', 'sbx-face');
+      image.alt = '';
+      image.draggable = false;
+      image.decoding = urgent ? 'sync' : 'async';
+      if (item.srcset) image.srcset = item.srcset;
+      image.src = item.thumb ?? item.src;
+      tile.append(image);
+    }
+    if (item.duration) {
+      const time = make('span', 'sbx-time');
+      time.textContent = item.duration;
+      tile.append(time);
+    }
+    if (item.badge) {
+      const badge = make('span', 'sbx-badge');
+      badge.append(item.badge());
+      tile.append(badge);
+    }
+    if (options.selectable) tile.append(make('span', 'sbx-check', icons.check));
+    decorate(tile, index);
+    return tile;
+  }
+
+  function put(tile: HTMLElement, index: number, layout: Layout) {
+    const box = layout.boxes[index]!;
+    tile.style.transform = `translate(${box.x}px,${box.y}px)`;
+    tile.style.width = `${box.w}px`;
+    tile.style.height = `${box.h}px`;
+    const item = items[index]!;
+    const image = tile.querySelector('img');
+    // A square shows part of the picture, so it needs one that is wider than the square.
+    if (image && item.srcset) image.sizes = `${Math.ceil(Math.max(box.w, (box.h * item.width) / item.height))}px`;
+  }
+
+  /** Have exactly the tiles between two heights in the page. Everything else doesn't exist. */
+  function fill(target: Layer, top: number, bottom: number, urgent = false) {
+    const [start, end] = between(target.layout, top, bottom);
+    for (const [index, tile] of target.tiles) {
+      if ((index < start || index >= end) && tile !== document.activeElement && index !== drag?.from) {
+        tile.remove();
+        target.tiles.delete(index);
+      }
+    }
+    let after: Element | null = null;
+    for (let index = end - 1; index >= start; index--) {
+      let tile = target.tiles.get(index);
+      if (!tile) {
+        tile = createTile(index, urgent);
+        put(tile, index, target.layout);
+        target.tiles.set(index, tile);
+        target.element.insertBefore(tile, after);
+      }
+      after = tile;
+    }
+  }
+
+  function createLayer(layout: Layout): Layer {
+    const element = make('div', 'sbx-layer');
+    root.append(element);
+    return { element, tiles: new Map(), layout };
+  }
+
+  function visible(): [number, number] {
+    const top = viewportTop() - root.getBoundingClientRect().top;
+    return [top, top + viewport()];
+  }
+
+  function render() {
+    if (!layer || pinch) return;
+    const [top, bottom] = visible();
+    const more = viewport() * 0.8;
+    fill(layer, top - more, bottom + more);
+    if (options.onView) {
+      const [start, end] = between(layer.layout, top + 1, bottom - 1);
+      options.onView(items.slice(start, end));
+    }
+  }
+
+  function rebuild() {
+    cancelPinch();
+    step = clamp(step, 0, steps().length - 1);
+    layer?.element.remove();
+    layer = createLayer(arrange(step));
+    root.style.height = `${layer.layout.height}px`;
+    current = clamp(current, 0, Math.max(0, items.length - 1));
+    render();
+  }
+
+  /** Rebuild, then move every picture on screen from where it was to where it is now. */
+  function rearrange(change: () => void) {
+    if (!layer) return change();
+    settleNow();
+    const before = new Map<string, DOMRect>();
+    const [top, bottom] = visible();
+    for (const [index, tile] of layer.tiles) before.set(items[index]!.id, tile.getBoundingClientRect());
+    const middle = items[nearest(layer.layout, width / 2, (Math.max(0, top) + bottom) / 2)]?.id;
+    change();
+    rebuild();
+    // Keep the picture in the middle where it is, as far as the page allows.
+    const kept = items.findIndex((item) => item.id === middle);
+    const was = middle ? before.get(middle) : undefined;
+    if (was && kept >= 0 && top > 0) {
+      const box = layer.layout.boxes[kept]!;
+      scroller.scrollTop += root.getBoundingClientRect().top + box.y - was.top;
+      render();
+    }
+    if (reducedMotion()) return;
+    const frame = root.getBoundingClientRect();
+    const timing = springEasing(spring);
+    for (const [index, tile] of layer.tiles) {
+      const from = before.get(items[index]!.id);
+      if (!from) {
+        tile.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+        continue;
+      }
+      const box = layer.layout.boxes[index]!;
+      if (box.y + frame.top > innerHeight * 1.5 && from.top > innerHeight * 1.5) continue;
+      const state = (x: number, y: number, w: number, h: number) => ({
+        transform: `translate(${x}px,${y}px)`,
+        width: `${w}px`,
+        height: `${h}px`,
+      });
+      tile.animate(
+        [
+          state(from.left - frame.left, from.top - frame.top, from.width, from.height),
+          state(box.x, box.y, box.w, box.h),
+        ],
+        timing,
+      );
+    }
+  }
+
+  // Zooming ----------------------------------------------------------------------------------------------------------
+  // The picture under the fingers stays there. The grid scales with them while the next size blends in on top of it, so
+  // only transforms and opacity change.
+
+  interface Pinch {
+    from: Layer;
+    to: Layer | null;
+    toStep: number;
+    /** The picture under the fingers, and where on it they are. */
+    index: number;
+    u: number;
+    v: number;
+    /** The scale of the fingers at which `from` has its own size. */
+    base: number;
+    y: number;
+  }
+  let pinch: Pinch | null = null;
+  const settle = createSprings({ z: 0, y: 0 }, ({ z, y }) => paintPinch(Math.exp(z), y), {}, ['z']);
+
+  const ratio = (p: Pinch) => (p.to ? p.to.layout.unit / p.from.layout.unit : 1);
+  function spot(p: Pinch, layout: Layout) {
+    const box = layout.boxes[p.index]!;
+    return { x: box.x + box.w * p.u, y: box.y + box.h * p.v };
+  }
+
+  function paintPinch(scale: number, y: number) {
+    const p = pinch;
+    if (!p) return;
+    const amount = p.to ? clamp(Math.log(scale) / Math.log(ratio(p)), 0, 1) : 0;
+    const a = spot(p, p.from.layout);
+    const b = p.to ? spot(p, p.to.layout) : a;
+    const x = mix(a.x, b.x, amount);
+    const [top, bottom] = visible();
+    const show = (target: Layer, at: { x: number; y: number }, size: number) => {
+      const dy = y - at.y * size;
+      target.element.style.transform = `translate(${x - at.x * size}px,${dy}px) scale(${size})`;
+      fill(target, (top - dy) / size - 60, (bottom - dy) / size + 60, true);
+    };
+    show(p.from, a, scale);
+    if (p.to) {
+      show(p.to, b, scale / ratio(p));
+      p.to.element.style.opacity = String(amount * amount * (3 - 2 * amount));
+    }
+    p.y = y;
+  }
+
+  function startPinch(clientX: number, clientY: number) {
+    settleNow();
+    if (!items.length) return;
+    const frame = root.getBoundingClientRect();
+    const x = clientX - frame.left;
+    const y = clientY - frame.top;
+    const index = nearest(layer.layout, x, y);
+    const box = layer.layout.boxes[index]!;
+    pinch = {
+      from: layer,
+      to: null,
+      toStep: step,
+      index,
+      u: clamp((x - box.x) / box.w, 0, 1),
+      v: clamp((y - box.y) / box.h, 0, 1),
+      base: 1,
+      y,
+    };
+    root.classList.add('sbx-pinching');
+  }
+
+  function aim(p: Pinch, toStep: number) {
+    if (p.to && p.toStep === toStep) return;
+    p.to?.element.remove();
+    p.toStep = toStep;
+    p.to = createLayer(arrange(toStep));
+    p.to.element.style.opacity = '0';
+    root.style.height = `${Math.max(p.from.layout.height, p.to.layout.height)}px`;
+  }
+
+  function movePinch(fingers: number, clientY: number) {
+    const p = pinch;
+    if (!p) return;
+    const y = clientY - root.getBoundingClientRect().top;
+    for (;;) {
+      const scale = fingers / p.base;
+      const next = step + (scale > 1 ? -1 : 1);
+      if (scale === 1 || next < 0 || next >= steps().length) {
+        p.to?.element.remove();
+        p.to = null;
+        const past = scale > 1 ? 1 + rubberBand(scale - 1, 1) * 0.5 : 1 - rubberBand(1 - scale, 1) * 0.5;
+        paintPinch(past, y);
+        return;
+      }
+      aim(p, next);
+      const size = ratio(p);
+      if (Math.log(scale) / Math.log(size) < 1) return paintPinch(scale, y);
+      // A whole step further: the next size is now the one that scales.
+      p.from.element.remove();
+      p.from = p.to!;
+      p.from.element.style.opacity = '';
+      p.to = null;
+      p.base *= size;
+      step = next;
+      layer = p.from;
+    }
+  }
+
+  /** Let go: finish the step, or go back to where it was. */
+  function endPinch(fingers: number, push = 0) {
+    const p = pinch;
+    if (!p) return;
+    const scale = fingers / p.base;
+    const amount = p.to ? Math.log(scale) / Math.log(ratio(p)) : 0;
+    const go = Boolean(p.to) && amount + push * 0.25 > 0.35;
+    const target = go ? p.to! : p.from;
+    const end = spot(p, target.layout);
+    // The page can't always scroll far enough to keep the picture in place, so aim for where it can be.
+    const room = scroller.scrollHeight - root.offsetHeight + target.layout.height - viewport();
+    const scroll = clamp(scroller.scrollTop + end.y - p.y, 0, Math.max(0, room));
+    finishPinch = () => {
+      finishPinch = null;
+      pinch = null;
+      if (go) step = p.toStep;
+      layer = target;
+      (go ? p.from : p.to)?.element.remove();
+      layer.element.style.transform = '';
+      layer.element.style.opacity = '';
+      root.style.height = `${layer.layout.height}px`;
+      scroller.scrollTop = scroll;
+      root.classList.remove('sbx-pinching');
+      render();
+    };
+    settle.tune({ response: 0.3, dampingRatio: 1 });
+    const shown = p.to ? scale : Number(/scale\(([\d.]+)\)/.exec(p.from.element.style.transform)?.[1] ?? 1);
+    settle.set({ z: Math.log(shown), y: p.y });
+    settle.to({ z: go ? Math.log(ratio(p)) : 0, y: end.y - (scroll - scroller.scrollTop) }, {}, () => finishPinch?.());
+  }
+  let finishPinch: (() => void) | null = null;
+  function settleNow() {
+    if (!finishPinch) return;
+    settle.stop();
+    finishPinch();
+  }
+  function cancelPinch() {
+    settle.stop();
+    finishPinch = null;
+    if (!pinch) return;
+    pinch.to?.element.remove();
+    pinch = null;
+    root.classList.remove('sbx-pinching');
+  }
+
+  const apart = (touches: TouchList) =>
+    Math.hypot(touches[0]!.clientX - touches[1]!.clientX, touches[0]!.clientY - touches[1]!.clientY);
+  const middle = (touches: TouchList) =>
+    [(touches[0]!.clientX + touches[1]!.clientX) / 2, (touches[0]!.clientY + touches[1]!.clientY) / 2] as const;
+  let opened = 0;
+  let last = { scale: 1, t: 0, speed: 0 };
+  // A touch keeps reporting to the element it started on, and once that element leaves the page nothing else hears it.
+  // Tiles come and go during a pinch, so the touched ones are listened to directly.
+  let touching: AbortController | null = null;
+  root.addEventListener(
+    'touchstart',
+    (event) => {
+      if (event.touches.length !== 2 || !event.cancelable) return;
+      event.preventDefault();
+      stopDrag();
+      opened = apart(event.touches);
+      last = { scale: 1, t: event.timeStamp, speed: 0 };
+      startPinch(...middle(event.touches));
+      touching?.abort();
+      touching = new AbortController();
+      const heard = { passive: false, signal: AbortSignal.any([signal, touching.signal]) };
+      for (const target of new Set([...event.touches].map((touch) => touch.target))) {
+        target.addEventListener('touchmove', pinchTo as EventListener, heard);
+        target.addEventListener('touchend', lift as EventListener, heard);
+        target.addEventListener('touchcancel', lift as EventListener, heard);
+      }
+    },
+    { passive: false, signal },
+  );
+  root.addEventListener('touchmove', (event) => drag?.live && event.preventDefault(), { passive: false, signal });
+  function pinchTo(event: TouchEvent) {
+    if (event.touches.length !== 2 || !opened) return;
+    event.preventDefault();
+    const scale = apart(event.touches) / opened;
+    const time = Math.max(1, event.timeStamp - last.t);
+    last = { scale, t: event.timeStamp, speed: mix(last.speed, (Math.log(scale / last.scale) / time) * 1000, 0.5) };
+    movePinch(scale, middle(event.touches)[1]);
+  }
+  function lift(event: TouchEvent) {
+    if (!opened || event.touches.length > 1) return;
+    opened = 0;
+    touching?.abort();
+    const towards = pinch?.to ? Math.sign(Math.log(ratio(pinch))) : 0;
+    endPinch(last.scale, last.speed * towards);
+  }
+  // Safari zooms the page on a pinch unless its own event is stopped.
+  for (const type of ['gesturestart', 'gesturechange'])
+    root.addEventListener(type, (event) => event.preventDefault(), { passive: false, signal });
+
+  // A trackpad pinch arrives as the wheel with Ctrl.
+  let wheel = { scale: 1, timer: 0 };
+  root.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey) return settleNow();
+      event.preventDefault();
+      if (!pinch || finishPinch) {
+        startPinch(event.clientX, event.clientY);
+        wheel.scale = 1;
+      }
+      wheel.scale *= Math.exp(-clamp(event.deltaY, -40, 40) / 110);
+      movePinch(wheel.scale, event.clientY);
+      clearTimeout(wheel.timer);
+      wheel = { ...wheel, timer: window.setTimeout(() => endPinch(wheel.scale), 140) };
+    },
+    { passive: false, signal },
+  );
+
+  // Selecting --------------------------------------------------------------------------------------------------------
+
+  const tell = () => options.onSelect?.({ selecting, items: items.filter((item) => selected.has(item.id)) });
+  const restyle = () => {
+    for (const [index, tile] of layer.tiles) decorate(tile, index);
+  };
+  function select(on: boolean) {
+    selecting = on;
+    if (!on) selected = new Set();
+    root.classList.toggle('sbx-selecting', on);
+    restyle();
+    tell();
+  }
+  /** Everything from one index to another gets `on`, the rest keeps what it had in `base`. */
+  function paintRange(from: number, to: number, on: boolean, base: ReadonlySet<string>) {
+    const next = new Set(base);
+    for (let i = Math.min(from, to); i <= Math.max(from, to); i++) next[on ? 'add' : 'delete'](items[i]!.id);
+    change(next);
+  }
+  function change(next: Set<string>) {
+    if (next.size === selected.size && [...next].every((id) => selected.has(id))) return;
+    selected = next;
+    restyle();
+    tell();
+  }
+
+  interface Drag {
+    x: number;
+    y: number;
+    scroll: number;
+    id: number;
+    from: number;
+    touch: boolean;
+    on: boolean;
+    base: ReadonlySet<string>;
+    live: boolean;
+    box?: HTMLElement;
+  }
+  let drag: Drag | null = null;
+  let holding = 0;
+  let creeping = 0;
+  let swallow = false;
+  function stopDrag() {
+    clearTimeout(holding);
+    cancelAnimationFrame(creeping);
+    drag?.box?.remove();
+    drag = null;
+  }
+  const indexOf = (target: EventTarget | null) => {
+    const tile = target instanceof Element ? target.closest<HTMLElement>('.sbx-tile') : null;
+    return tile && root.contains(tile) ? Number(tile.dataset.index) : -1;
+  };
+
+  root.addEventListener(
+    'pointerdown',
+    (event) => {
+      swallow = false;
+      const from = indexOf(event.target);
+      if (!options.selectable || event.button || from < 0 || !event.isPrimary) return;
+      drag = {
+        x: event.clientX,
+        y: event.clientY,
+        scroll: scroller.scrollTop,
+        id: event.pointerId,
+        from,
+        touch: event.pointerType !== 'mouse',
+        on: !selected.has(items[from]!.id),
+        base: new Set(selected),
+        live: false,
+      };
+      if (!drag.touch || selecting) return;
+      holding = window.setTimeout(() => {
+        if (!drag) return;
+        navigator.vibrate?.(10);
+        swallow = true;
+        select(true);
+        Object.assign(drag, { live: true, on: true, base: new Set() });
+        paintRange(from, from, true, new Set());
+      }, HOLD_MS);
+    },
+    { signal },
+  );
+  function follow(clientX: number, clientY: number) {
+    if (!drag) return;
+    const frame = root.getBoundingClientRect();
+    if (drag.touch) {
+      const index = nearest(layer.layout, clientX - frame.left, clientY - frame.top);
+      return paintRange(drag.from, index, drag.on, drag.base);
+    }
+    const y = drag.y + drag.scroll - scroller.scrollTop;
+    const [left, right] = [Math.min(drag.x, clientX) - frame.left, Math.max(drag.x, clientX) - frame.left];
+    const [top, bottom] = [Math.min(y, clientY) - frame.top, Math.max(y, clientY) - frame.top];
+    Object.assign(drag.box!.style, {
+      transform: `translate(${left}px,${top}px)`,
+      width: `${right - left}px`,
+      height: `${bottom - top}px`,
+    });
+    const next = new Set(drag.base);
+    const [start, end] = between(layer.layout, top, bottom);
+    for (let i = start; i < end; i++) {
+      const box = layer.layout.boxes[i]!;
+      if (box.x < right && box.x + box.w > left) next.add(items[i]!.id);
+    }
+    change(next);
+  }
+  addEventListener(
+    'pointermove',
+    (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.live) {
+        if (Math.hypot(dx, dy) < SLOP) return;
+        clearTimeout(holding);
+        // A finger moving up or down scrolls. Sideways, it selects.
+        if (drag.touch && (!selecting || Math.abs(dy) > Math.abs(dx))) return stopDrag();
+        drag.live = true;
+        swallow = true;
+        if (!drag.touch) {
+          drag.box = make('div', 'sbx-marquee');
+          root.append(drag.box);
+          if (!(event.shiftKey || event.metaKey || event.ctrlKey)) drag.base = new Set();
+        }
+        if (!selecting) select(true);
+      }
+      follow(event.clientX, event.clientY);
+      cancelAnimationFrame(creeping);
+      const edge = 90;
+      const speed = event.clientY > innerHeight - edge ? 9 : event.clientY < edge + 20 ? -9 : 0;
+      if (!speed) return;
+      const creep = () => {
+        if (!drag?.live) return;
+        scroller.scrollTop += speed;
+        follow(event.clientX, event.clientY);
+        creeping = requestAnimationFrame(creep);
+      };
+      creeping = requestAnimationFrame(creep);
+    },
+    { signal },
+  );
+  addEventListener('pointerup', stopDrag, { signal });
+  addEventListener('pointercancel', stopDrag, { signal });
+  root.addEventListener(
+    'contextmenu',
+    (event) => {
+      if (options.selectable && matchMedia('(pointer: coarse)').matches) event.preventDefault();
+    },
+    { signal },
+  );
+
+  function activate(index: number, event: MouseEvent | KeyboardEvent, mark: boolean) {
+    const item = items[index]!;
+    current = index;
+    if (options.selectable && (selecting || mark || event.shiftKey || event.metaKey || event.ctrlKey)) {
+      if (!selecting) select(true);
+      if (event.shiftKey && anchor !== null) return paintRange(anchor, index, true, selected);
+      anchor = index;
+      return paintRange(index, index, !selected.has(item.id), selected);
+    }
+    restyle();
+    options.onOpen?.(index, item);
+  }
+  root.addEventListener(
+    'click',
+    (event) => {
+      const index = indexOf(event.target);
+      if (swallow || index < 0 || pinch) {
+        swallow = false;
+        return;
+      }
+      activate(index, event, Boolean((event.target as Element).closest('.sbx-check')));
+    },
+    { signal },
+  );
+
+  // Keyboard ---------------------------------------------------------------------------------------------------------
+
+  function reveal(index: number) {
+    const box = layer.layout.boxes[index];
+    if (!box) return;
+    const top = root.getBoundingClientRect().top - viewportTop() + box.y;
+    const margin = Math.min(96, (viewport() - box.h) / 2);
+    if (top < margin) scroller.scrollTop += top - margin;
+    else if (top + box.h > viewport() - margin) scroller.scrollTop += top + box.h - viewport() + margin;
+    render();
+  }
+  function focus(index: number) {
+    current = clamp(index, 0, items.length - 1);
+    reveal(current);
+    restyle();
+    layer.tiles.get(current)?.focus({ preventScroll: true });
+  }
+  root.addEventListener(
+    'keydown',
+    (event) => {
+      const index = indexOf(event.target);
+      if (index < 0) return;
+      const { key } = event;
+      if (key.startsWith('Arrow') || key === 'Home' || key === 'End') {
+        const to = key === 'Home' ? 0 : key === 'End' ? items.length - 1 : neighbour(layer.layout, index, key);
+        if (selecting && event.shiftKey) paintRange(index, to, true, selected);
+        focus(to);
+      } else if (key === 'Escape' && selecting) select(false);
+      else if (key.toLowerCase() === 'a' && (event.ctrlKey || event.metaKey) && options.selectable) {
+        if (!selecting) select(true);
+        change(new Set(items.map((item) => item.id)));
+      } else if ((key === '+' || key === '=') && !event.ctrlKey && !event.metaKey) zoom(-1);
+      else if (key === '-' && !event.ctrlKey && !event.metaKey) zoom(1);
+      else return;
+      event.preventDefault();
+    },
+    { signal },
+  );
+
+  // ------------------------------------------------------------------------------------------------------------------
+
+  function zoom(direction: -1 | 1) {
+    settleNow();
+    if (step + direction < 0 || step + direction >= steps().length) return;
+    const [top, bottom] = visible();
+    const frame = root.getBoundingClientRect();
+    const y = (Math.max(0, top) + Math.min(layer.layout.height, bottom)) / 2;
+    startPinch(frame.left + frame.width / 2, frame.top + y);
+    if (!pinch) return;
+    aim(pinch, step + direction);
+    endPinch(1, 9);
+  }
+
+  let queued = 0;
+  const later = () => {
+    queued ||= requestAnimationFrame(() => {
+      queued = 0;
+      render();
+    });
+  };
+  document.addEventListener('scroll', later, { capture: true, passive: true, signal });
+  addEventListener('resize', later, { signal });
+  const observer = new ResizeObserver(() => {
+    if (Math.abs(root.clientWidth - width) < 0.5) return;
+    width = root.clientWidth;
+    rebuild();
+  });
+  observer.observe(root);
+  width = root.clientWidth;
+  root.dataset.look = look;
+  rebuild();
+
+  return {
+    element: root,
+    get items() {
+      return items;
+    },
+    get selecting() {
+      return selecting;
+    },
+    get selected() {
+      return items.filter((item) => selected.has(item.id));
+    },
+    get shape() {
+      return shape;
+    },
+    zoom,
+    setShape(next) {
+      if (next === shape) return;
+      rearrange(() => {
+        shape = next;
+        step = Math.min(step, steps().length - 1);
+      });
+    },
+    setItems(next) {
+      rearrange(() => {
+        items = next;
+        const ids = new Set(next.map((item) => item.id));
+        selected = new Set([...selected].filter((id) => ids.has(id)));
+      });
+    },
+    setLook(next) {
+      look = next.look ?? look;
+      gap = next.gap ?? gap;
+      spring = next.spring ?? spring;
+      root.dataset.look = look;
+      rebuild();
+    },
+    select,
+    setSelected(ids) {
+      if (!selecting) select(true);
+      change(new Set(ids));
+    },
+    rectOf(index) {
+      const box = layer.layout.boxes[index];
+      if (!box) return null;
+      const frame = root.getBoundingClientRect();
+      const rect = new DOMRect(frame.left + box.x, frame.top + box.y, box.w, box.h);
+      return rect.bottom < viewportTop() || rect.top > viewportTop() + viewport() ? null : rect;
+    },
+    hide(index) {
+      hidden = index;
+      restyle();
+    },
+    reveal,
+    focus,
+    destroy() {
+      away.abort();
+      observer.disconnect();
+      cancelPinch();
+      stopDrag();
+      cancelAnimationFrame(queued);
+      root.remove();
+    },
+  };
+}

@@ -1,0 +1,131 @@
+import { icons, make } from './dom.js';
+import { clamp } from './spring.js';
+
+export interface MenuChoice {
+  label: string;
+  /** An `<svg>` as text, or a CSS colour for a swatch. */
+  icon?: string;
+  color?: string;
+  /** Shown at the end, such as how many there are. */
+  detail?: string;
+  on: boolean;
+  disabled?: boolean;
+  pick: () => void;
+}
+export interface MenuSection {
+  title?: string;
+  /** One of these, or any of them. */
+  many: boolean;
+  choices: MenuChoice[];
+}
+
+let open: { anchor: Element; close(): void } | null = null;
+
+/** A menu that stays open while you choose, so you can see what each choice does. */
+export function openMenu(anchor: HTMLElement, label: string, look: string, sections: () => MenuSection[]) {
+  const again = open?.anchor === anchor;
+  open?.close();
+  if (again) return;
+  const menu = make('div', 'sbx-menu');
+  menu.dataset.look = look;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', label);
+  const away = new AbortController();
+  const { signal } = away;
+
+  function draw() {
+    const focused = [...menu.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
+    const { scrollTop } = menu;
+    menu.replaceChildren(
+      ...sections().map(({ title, many, choices }) => {
+        const group = make('div', 'sbx-menu-group');
+        group.setAttribute('role', 'group');
+        if (title) {
+          group.setAttribute('aria-label', title);
+          group.append(Object.assign(make('div', 'sbx-menu-title'), { textContent: title }));
+        }
+        for (const choice of choices) {
+          const item = make('button', 'sbx-menu-item');
+          item.type = 'button';
+          item.disabled = Boolean(choice.disabled);
+          item.setAttribute('role', many ? 'menuitemcheckbox' : 'menuitemradio');
+          item.setAttribute('aria-checked', String(choice.on));
+          item.append(make('span', 'sbx-menu-check', icons.check));
+          if (choice.color) {
+            const swatch = make('span', 'sbx-swatch');
+            swatch.style.background = choice.color;
+            item.append(swatch);
+          }
+          if (choice.icon) item.append(make('span', 'sbx-menu-icon', choice.icon));
+          item.append(Object.assign(make('span', 'sbx-menu-label'), { textContent: choice.label }));
+          if (choice.detail)
+            item.append(Object.assign(make('span', 'sbx-menu-detail'), { textContent: choice.detail }));
+          item.addEventListener('click', () => {
+            choice.pick();
+            draw();
+          });
+          group.append(item);
+        }
+        return group;
+      }),
+    );
+    menu.scrollTop = scrollTop;
+    if (focused >= 0) menu.querySelectorAll('button')[focused]?.focus();
+  }
+  function place() {
+    const rect = anchor.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = menu;
+    const left = clamp(rect.right - width / 2 - rect.width / 2, 12, innerWidth - width - 12);
+    const below = rect.bottom + 8 + height < innerHeight - 12 || rect.top < innerHeight / 2;
+    const top = below ? rect.top - 4 : Math.max(12, rect.bottom + 4 - height);
+    Object.assign(menu.style, { left: `${left}px`, top: `${top}px`, maxHeight: `${innerHeight - top - 16}px` });
+    menu.style.transformOrigin = `${rect.left + rect.width / 2 - left}px ${below ? 20 : height - 20}px`;
+  }
+  function close(focus = false) {
+    away.abort();
+    open = null;
+    anchor.setAttribute('aria-expanded', 'false');
+    menu.classList.remove('sbx-shown');
+    menu.inert = true;
+    setTimeout(() => menu.remove(), 240);
+    if (focus) anchor.focus();
+  }
+  draw();
+  document.body.append(menu);
+  place();
+  requestAnimationFrame(() => menu.classList.add('sbx-shown'));
+  anchor.setAttribute('aria-expanded', 'true');
+  open = { anchor, close };
+
+  // A tap outside only closes the menu. It shouldn't also open the picture that happens to be there.
+  addEventListener(
+    'pointerdown',
+    (event) => {
+      if (menu.contains(event.target as Node)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const eat = (click: Event) => {
+        click.preventDefault();
+        click.stopPropagation();
+      };
+      addEventListener('click', eat, { capture: true, once: true });
+      setTimeout(() => removeEventListener('click', eat, { capture: true }), 500);
+      close();
+    },
+    { capture: true, signal },
+  );
+  addEventListener('resize', () => close(), { signal });
+  menu.addEventListener('keydown', (event) => {
+    const all = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
+    if (to !== undefined) all[(to + all.length) % all.length]?.focus();
+    else if (event.key === 'Escape' || event.key === 'Tab') close(true);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  if (anchor.matches(':focus-visible')) menu.querySelector('button')?.focus();
+}
+
+export const closeMenu = () => open?.close();

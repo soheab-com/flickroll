@@ -1,6 +1,8 @@
 import { createArrow } from './back.js';
 import { icons, make } from './dom.js';
+import { createFilm } from './film.js';
 import type { Grid } from './grid.js';
+import { createControls, createPlayer, type Player, playable } from './player.js';
 import {
   clamp,
   createSprings,
@@ -18,7 +20,7 @@ const SLOP = 7;
 const GAP = 28;
 const WIDE = 900;
 const SIDE = 342;
-const PITCH = 30;
+const PLAYER = 100;
 const MAX_ZOOM = 4;
 
 interface Rect {
@@ -26,6 +28,12 @@ interface Rect {
   y: number;
   w: number;
   h: number;
+}
+
+interface Slide {
+  element: HTMLElement;
+  rect: Rect;
+  player: Player | null;
 }
 
 export interface Viewer {
@@ -74,10 +82,13 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   else top.append(make('span'));
   const previous = button('sbx-step sbx-previous', 'Previous', icons.back, () => go(-1));
   const next = button('sbx-step sbx-next', 'Next', icons.next, () => go(1));
-  const strip = make('div', 'sbx-strip');
-  strip.setAttribute('aria-hidden', 'true');
-  const film = make('div', 'sbx-film');
-  strip.append(film);
+  const film = createFilm(items, (index, scrubbing) => land(index, scrubbing));
+  const strip = film.element;
+  const { onCapture } = options;
+  const controls = createControls({
+    look: options.look ?? 'glass',
+    ...(onCapture && { onCapture: (blob: Blob) => onCapture(blob, items[at]!) }),
+  });
   const tools = make('div', 'sbx-tools');
   for (const place of ['start', 'middle', 'end'] as const) {
     const actions = (options.actions ?? []).filter((action) => (action.place ?? 'middle') === place);
@@ -93,6 +104,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     tools.append(group);
   }
   const bottom = make('div', 'sbx-bottom');
+  bottom.append(controls.element);
   if (items.length > 1) bottom.append(strip);
   bottom.append(tools);
   const panel = make('div', 'sbx-info');
@@ -109,7 +121,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
 
   // Where things go ----------------------------------------------------------------------------------------------------
   let at = clamp(options.index, 0, items.length - 1);
-  let slides = new Map<number, { element: HTMLElement; rect: Rect }>();
+  let slides = new Map<number, Slide>();
   let W = 0;
   let H = 0;
   let panelHeight = 0;
@@ -123,7 +135,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     W = innerWidth - (sided ? SIDE : 0);
     H = innerHeight;
     const above = wide() ? 76 : 70;
-    const below = (wide() ? 146 : 142) - (items.length > 1 ? 0 : 56);
+    const below = (wide() ? 146 : 142) - (items.length > 1 ? 0 : 56) + (playable(item) ? PLAYER : 0);
     const beside = wide() ? 76 : 0;
     const room = { w: W - beside * 2, h: H - above - below };
     const ratio = item.width / item.height;
@@ -131,45 +143,41 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     return { x: beside + (room.w - w) / 2, y: above + (room.h - w / ratio) / 2, w, h: w / ratio };
   }
 
-  function createSlide(item: T): HTMLElement {
+  function createSlide(item: T): Omit<Slide, 'rect'> {
     const element = make('div', 'sbx-slide');
     if (item.render) {
       const face = item.render('viewer');
       face.classList.add('sbx-face');
       element.append(face);
-      return element;
+      return { element, player: null };
     }
-    const thumb = item.thumb ?? item.src;
-    if (item.video) {
-      const video = make('video', 'sbx-face');
-      Object.assign(video, { src: item.video, poster: item.src, playsInline: true, preload: 'metadata' });
-      const play = button('sbx-play', 'Play', icons.play, () => void (video.paused ? video.play() : video.pause()));
-      for (const type of ['play', 'pause', 'ended'])
-        video.addEventListener(type, () => element.classList.toggle('sbx-playing', !video.paused && !video.ended), {
-          signal,
-        });
-      video.addEventListener('click', () => void (video.paused || video.pause()), { signal });
-      element.append(video, play);
-      return element;
+    if (playable(item)) {
+      const player: Player = createPlayer(item, () => {
+        if (slides.get(at)?.player !== player) return;
+        controls.update();
+        element.classList.toggle('sbx-playing', player.playing);
+      });
+      const play = button('sbx-play', 'Play', icons.play, () => player.play());
+      element.append(player.element, play);
+      return { element, player };
     }
     const image = make('img', 'sbx-face');
     image.alt = item.alt ?? '';
     image.draggable = false;
-    image.style.backgroundImage = `url("${thumb}")`;
+    image.style.backgroundImage = `url("${item.thumb ?? item.src}")`;
     image.src = item.src;
     element.append(image);
-    if (item.duration) element.append(button('sbx-play', 'Play', icons.play, () => {}));
-    return element;
+    return { element, player: null };
   }
 
   /** Have the current picture and its neighbours, keeping the ones that are already there. */
   function build() {
-    const wanted = new Map<number, { element: HTMLElement; rect: Rect }>();
+    const wanted = new Map<number, Slide>();
     for (const index of [at - 1, at + 1, at]) {
       const item = items[index];
       if (!item) continue;
       const rect = seat(item);
-      const element = slides.get(index)?.element ?? createSlide(item);
+      const { element, player } = slides.get(index) ?? createSlide(item);
       Object.assign(element.style, {
         left: `${rect.x}px`,
         top: `${rect.y}px`,
@@ -177,11 +185,15 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         height: `${rect.h}px`,
       });
       element.classList.toggle('sbx-current', index === at);
-      if (index !== at) element.querySelector('video')?.pause();
+      if (index !== at) player?.pause();
       if (!element.isConnected) stage.append(element);
-      wanted.set(index, { element, rect });
+      wanted.set(index, { element, rect, player });
     }
-    for (const [index, { element }] of slides) if (!wanted.has(index)) element.remove();
+    for (const [index, { element, player }] of slides)
+      if (!wanted.has(index)) {
+        player?.destroy();
+        element.remove();
+      }
     slides = wanted;
   }
   const rect = () => slides.get(at)!.rect;
@@ -193,6 +205,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   const cut = { x: 0, y: 0, r: 0 };
   const corner = material ? 24 : 0;
 
+  let shown = 0;
   function paint(v: Record<'tx' | 'x' | 'y' | 's' | 'm' | 'o' | 'i', number>) {
     const slide = slides.get(at);
     if (!slide) return;
@@ -216,6 +229,10 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       other.element.style.transform = `translate(${v.tx + side * (W + GAP)}px,${spot.y * info}px) scale(${mix(1, spot.s, info)})`;
       other.element.style.clipPath = round ? `inset(0 round ${round}px)` : '';
     }
+    if (v.tx !== shown) {
+      shown = v.tx;
+      film.follow(at - v.tx / (W + GAP));
+    }
     veil.style.opacity = String(clamp(v.o, 0, 1));
     if (!wide()) {
       panel.style.transform = `translateY(${(1 - v.i) * panelHeight}px)`;
@@ -237,73 +254,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     return { x: tile.left + tile.width / 2 - r.x - r.w / 2, y: tile.top + tile.height / 2 - r.y - r.h / 2, s, m: 1 };
   }
 
-  // The filmstrip ------------------------------------------------------------------------------------------------------
-  // Only the pictures near the middle exist. The current one is wider and has some room around it.
-  const frames = new Map<number, HTMLElement>();
-  const full = (index: number) => clamp((items[index]!.width / items[index]!.height) * 42, 28, 84);
-  let ownScroll = 0;
-  function layoutStrip() {
-    const half = strip.clientWidth / 2;
-    const extra = full(at) - 28;
-    film.style.width = `${items.length * PITCH - 2 + 18 + extra + half * 2}px`;
-    const middle = Math.round((strip.scrollLeft - 9) / PITCH);
-    const reach = Math.ceil(half / PITCH) + 6;
-    for (const [index, frame] of frames)
-      if (Math.abs(index - middle) > reach && Math.abs(index - at) > reach) {
-        frame.remove();
-        frames.delete(index);
-      }
-    for (const centre of [middle, at])
-      for (let i = Math.max(0, centre - reach); i <= Math.min(items.length - 1, centre + reach); i++) {
-        let frame = frames.get(i);
-        if (!frame) {
-          const item = items[i]!;
-          frame = make('div', 'sbx-frame');
-          frame.dataset.index = String(i);
-          if (item.color) frame.style.backgroundColor = item.color;
-          if (!item.render) {
-            const image = make('img');
-            image.alt = '';
-            image.draggable = false;
-            image.decoding = 'async';
-            image.src = item.thumb ?? item.src;
-            frame.append(image);
-          }
-          film.append(frame);
-          frames.set(i, frame);
-        }
-        frame.classList.toggle('sbx-current', i === at);
-        frame.style.width = `${i === at ? full(i) : 28}px`;
-        frame.style.transform = `translateX(${half + i * PITCH + (i === at ? 9 : i > at ? 18 + extra : 0)}px)`;
-      }
-  }
-  function centreStrip(instant: boolean) {
-    layoutStrip();
-    ownScroll = performance.now() + (instant ? 80 : 450);
-    strip.scrollTo({ left: at * PITCH + 9 + full(at) / 2, behavior: instant ? 'instant' : 'smooth' });
-  }
-  strip.addEventListener(
-    'scroll',
-    () => {
-      layoutStrip();
-      if (performance.now() < ownScroll || closing) return;
-      const index = clamp(Math.round((strip.scrollLeft - 9 - full(at) / 2) / PITCH), 0, items.length - 1);
-      if (index !== at) land(index, false);
-    },
-    { passive: true, signal },
-  );
-  strip.addEventListener('scrollend', () => performance.now() > ownScroll && centreStrip(false), { signal });
-  strip.addEventListener(
-    'click',
-    (event) => {
-      const frame = (event.target as Element).closest<HTMLElement>('.sbx-frame');
-      if (frame) land(Number(frame.dataset.index), true);
-    },
-    { signal },
-  );
-
   // Going from one to the next -----------------------------------------------------------------------------------------
-  function describe() {
+  function describe(scrubbing = false) {
     const item = items[at]!;
     const text = options.title?.(item, at, items.length) ?? { title: `${at + 1} of ${items.length}` };
     heading.replaceChildren(Object.assign(make('span'), { textContent: text.title }));
@@ -313,6 +265,9 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     grid.hide(at);
     grid.reveal(at);
     refresh();
+    const player = slides.get(at)?.player ?? null;
+    controls.show(player, item);
+    if (!scrubbing) player?.play();
     options.onIndex?.(at, item);
   }
   function refresh() {
@@ -330,7 +285,6 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     build();
     move.set({ ...home, tx: shifted, i });
     describe();
-    centreStrip(false);
   }
   function go(direction: number, speed = 0) {
     settle();
@@ -342,15 +296,19 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       move.set(home);
     });
   }
-  function land(index: number, centre: boolean) {
+  let resting = 0;
+  /** Go straight to a picture. While scrubbing along the strip, videos wait until it stops. */
+  function land(index: number, scrubbing: boolean) {
     if (index === at || !items[index] || closing) return;
     pending = 0;
     at = index;
     build();
+    shown = 0;
     move.set({ ...home, i: move.now.i });
-    describe();
-    if (centre) centreStrip(false);
-    else layoutStrip();
+    describe(scrubbing);
+    if (!scrubbing) film.glide(at);
+    clearTimeout(resting);
+    if (scrubbing) resting = window.setTimeout(() => closing || slides.get(at)?.player?.play(), 260);
   }
 
   function toggleInfo(open?: boolean) {
@@ -370,8 +328,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         s: before.w / after.w,
       });
       move.to(home);
-      layoutStrip();
-      centreStrip(true);
+      film.measure();
       return;
     }
     const on = open ?? move.now.i < 0.5;
@@ -384,6 +341,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     if (closing) return;
     settle();
     closing = true;
+    slides.get(at)?.player?.pause();
     root.classList.add('sbx-moving');
     const target = fromGrid();
     if (!target) stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
@@ -400,6 +358,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     move.stop();
     away.abort();
     clearTimeout(tap);
+    clearTimeout(resting);
+    clearTimeout(holding);
+    for (const { player } of slides.values()) player?.destroy();
+    controls.destroy();
+    film.destroy();
     arrow?.hide();
     grid.hide(null);
     root.remove();
@@ -422,6 +385,16 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   let g: Gesture | null = null;
   let tap = 0;
   let swallow = false;
+  let holding = 0;
+  let fast: { player: Player; rate: number } | null = null;
+  const slow = () => {
+    clearTimeout(holding);
+    if (!fast) return false;
+    fast.player.rate = fast.rate;
+    fast = null;
+    root.classList.remove('sbx-fast');
+    return true;
+  };
   let arrow: ReturnType<typeof createArrow> | null = null;
   const centre = (): Point => {
     const all = [...fingers.values()];
@@ -451,12 +424,22 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     (event) => {
       swallow = false;
       const target = event.target as Element;
-      if (closing || event.button || strip.contains(target)) return;
+      if (closing || event.button || strip.contains(target) || target.closest('.sbx-track')) return;
       if (wide() && panel.contains(target)) return;
       if (details.contains(target) && details.scrollHeight > details.clientHeight + 1) return;
       settle();
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       begin(target, g?.moved);
+      // Holding a video plays it at double speed.
+      slow();
+      const player = slides.get(at)?.player;
+      if (player?.playing && fingers.size === 1 && !target.closest('button'))
+        holding = window.setTimeout(() => {
+          fast = { player, rate: player.rate };
+          player.rate = 2;
+          root.classList.add('sbx-fast');
+          navigator.vibrate?.(10);
+        }, 380);
     },
     { signal },
   );
@@ -470,7 +453,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       let dy = c.y - g.y;
       g.tracker.add(c.x, c.y);
       if (!g.moved) {
-        if (Math.hypot(dx, dy) < SLOP && g.axis !== 'pinch') return;
+        if (fast || (Math.hypot(dx, dy) < SLOP && g.axis !== 'pinch')) return;
+        clearTimeout(holding);
         // From here on it's a gesture, so whatever is under the finger shouldn't also be pressed.
         g.moved = swallow = true;
         for (const id of fingers.keys()) if (!root.hasPointerCapture(id)) root.setPointerCapture(id);
@@ -544,6 +528,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     g = null;
     arrow?.hide();
     arrow = null;
+    if (slow()) return;
     if (!moved) return tapped(event, target);
     const stay = () => root.classList.remove('sbx-moving');
     if (event.type === 'pointercancel') {
@@ -666,6 +651,23 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         Escape: () => (move.now.i > 0.5 ? toggleInfo(false) : close()),
         i: () => toggleInfo(),
       };
+      const player = slides.get(at)?.player;
+      if (
+        player &&
+        !(document.activeElement instanceof HTMLButtonElement && event.key === ' ' && document.activeElement !== closer)
+      )
+        Object.assign(act, {
+          ' ': controls.toggle,
+          k: controls.toggle,
+          ',': () => player.step(-1),
+          '.': () => player.step(1),
+          j: () => player.seek(player.time - 10),
+          l: () => player.seek(player.time + 10),
+          m: () => {
+            player.muted = !player.muted;
+            controls.update();
+          },
+        });
       if (act[event.key] && !event.metaKey && !event.ctrlKey) {
         event.preventDefault();
         act[event.key]!();
@@ -692,8 +694,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       build();
       refresh();
       move.set({ ...home, i: wide() ? 0 : move.now.i });
-      layoutStrip();
-      centreStrip(true);
+      film.measure();
     },
     { signal },
   );
@@ -709,7 +710,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   describe();
   const from = fromGrid();
   move.set({ ...home, ...(from ?? { s: 0.9 }), o: 0 });
-  centreStrip(true);
+  film.measure();
+  film.follow(at);
   move.to(home, {}, () => root.classList.remove('sbx-moving'));
   setTimeout(() => closing || g || root.classList.remove('sbx-moving'), 220);
   closer.focus({ preventScroll: true });

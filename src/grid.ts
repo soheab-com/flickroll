@@ -454,6 +454,32 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     { passive: false, signal },
   );
 
+  // A pointer resting on a video plays a small, silent piece of it.
+  let playing: HTMLVideoElement | null = null;
+  const stopPreview = () => {
+    playing?.remove();
+    playing = null;
+  };
+  root.addEventListener(
+    'pointerover',
+    (event) => {
+      const index = indexOf(event.target);
+      if (event.pointerType !== 'mouse' || playing?.parentElement === (event.target as Element).closest('.sbx-tile'))
+        return;
+      stopPreview();
+      const { preview } = items[index] ?? {};
+      if (!preview || selecting || pinch || reducedMotion()) return;
+      playing = make('video', 'sbx-face sbx-preview');
+      Object.assign(playing, { src: preview, muted: true, loop: true, playsInline: true });
+      const video = playing;
+      video.addEventListener('playing', () => video.classList.add('sbx-shown'), { once: true });
+      layer.tiles.get(index)?.querySelector('.sbx-face')?.after(video);
+      video.play().catch(stopPreview);
+    },
+    { signal },
+  );
+  root.addEventListener('pointerleave', stopPreview, { signal });
+
   // Selecting --------------------------------------------------------------------------------------------------------
 
   const tell = () => options.onSelect?.({ selecting, items: items.filter((item) => selected.has(item.id)) });

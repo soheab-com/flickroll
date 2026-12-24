@@ -3,6 +3,7 @@ import {
   type Look,
   mountBackGesture,
   mountGrid,
+  mountHeader,
   openViewer,
   type Photo,
   snapshot,
@@ -35,9 +36,16 @@ const items: Photo[] = Array.from({ length: count }, (_, i) => {
   };
 });
 
+if (query.has('gif'))
+  Object.assign(items[0]!, { gif: '/unit/fixtures/plain.gif', width: 80, height: 48, duration: 'GIF' });
+items.forEach((item, i) => {
+  item.date = new Date(2026, 11, 24 - i);
+});
+
 const page = document.querySelector<HTMLElement>('#page')!;
 let grid: Grid<Photo> | null = null;
 let viewer: Viewer | null = null;
+let view: ((items: readonly Photo[]) => void) | null = null;
 let before: { scroll: number; picture: HTMLElement } | null = null;
 
 const heading = (text: string) => {
@@ -78,7 +86,33 @@ function album(number: number) {
   chip.dataset.shoeboxFixed = '';
   page.replaceChildren(chip, header);
   scrollTo(0, 0);
+  if (query.has('header')) {
+    header.remove();
+    const even = (item: Photo) => Number(item.id.slice(1)) % 2 === 0;
+    const size = (from: number, to: number) => (item: Photo) =>
+      Number(item.id.slice(1)) >= from && Number(item.id.slice(1)) <= to;
+    const top = mountHeader(page, {
+      title: `Album ${number}`,
+      items,
+      look,
+      date: (date) => date.toISOString().slice(0, 10),
+      filters: [
+        { id: 'even', label: 'Even', test: even },
+        {
+          id: 'range',
+          label: 'Range',
+          options: [
+            { id: 'low', label: 'First ten', test: size(1, 10) },
+            { id: 'high', label: 'Last ten', test: size(count - 9, count) },
+          ],
+        },
+      ],
+      onChange: (next) => grid?.setItems(next),
+    });
+    view = top.view;
+  }
   grid = mountGrid(page, {
+    onView: (seen) => view?.(seen),
     items,
     look,
     selectable: true,

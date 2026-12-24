@@ -1,0 +1,169 @@
+import { icons, make, scrollerOf } from './dom.js';
+import { createFilterBar, type Filter, type FilterState, type Sort } from './filters.js';
+import { closeMenu, type MenuSection, openMenu } from './menu.js';
+import type { Look, Photo } from './types.js';
+
+export interface HeaderOptions<T extends Photo> {
+  title: string;
+  items: readonly T[];
+  filters?: readonly Filter<T>[];
+  sorts?: readonly Sort<T>[];
+  look?: Look;
+  allLabel?: string;
+  /** What the items are called: `(n) => n === 1 ? '1 item' : `${n} items``. */
+  count?: (total: number) => string;
+  /** How a date is written while scrolling. */
+  date?: (date: Date) => string;
+  /** More choices for the sort menu, such as squares or whole pictures. */
+  menu?: () => MenuSection[];
+  /** Your own buttons, at the end of the first line. */
+  actions?: readonly Element[];
+  /** The filtered and sorted items, to give to the grid. */
+  onChange: (items: T[], state: FilterState) => void;
+}
+
+/**
+ * The top of a library. It floats over the pictures, says how many there are or from when they are, and has the
+ * filters, which step aside while you scroll down and come back when you scroll up.
+ */
+export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderOptions<T>) {
+  const sorts = options.sorts ?? [];
+  const count = options.count ?? ((total) => `${total.toLocaleString()} ${total === 1 ? 'item' : 'items'}`);
+  const write =
+    options.date ?? ((date) => date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+  let look = options.look ?? 'glass';
+  let sort = sorts[0];
+  let total = options.items.length;
+  let status: string | null = null;
+  let seen: readonly T[] = [];
+
+  const element = make('header', 'sbx-header');
+  element.dataset.shoeboxFixed = 'sticky';
+  element.dataset.look = look;
+  const line = make('div', 'sbx-header-line');
+  const names = make('div', 'sbx-header-names');
+  const title = Object.assign(make('h1'), { textContent: options.title });
+  const detail = make('p');
+  detail.setAttribute('role', 'status');
+  names.append(title, detail);
+  line.append(names);
+  const below = make('div', 'sbx-header-below');
+
+  const sorted = (items: T[]) => (sort ? items.toSorted(sort.compare) : items);
+  const bar = createFilterBar({
+    items: options.items,
+    filters: options.filters ?? [],
+    look,
+    ...(options.allLabel && { allLabel: options.allLabel }),
+    onChange(items, state) {
+      total = items.length;
+      say();
+      options.onChange(sorted(items), state);
+    },
+  });
+  if (sorts.length || options.menu) {
+    const order = make('button', 'sbx-round', icons.lines);
+    order.type = 'button';
+    order.setAttribute('aria-label', 'Sort and view');
+    order.setAttribute('aria-haspopup', 'menu');
+    order.addEventListener('click', () =>
+      openMenu(order, 'Sort and view', look, () => [
+        ...(options.menu?.() ?? []),
+        {
+          title: 'Sort by',
+          many: false,
+          choices: sorts.map((choice) => ({
+            label: choice.label,
+            on: choice === sort,
+            pick: () => {
+              sort = choice;
+              options.onChange(sorted(bar.result), bar.state);
+            },
+          })),
+        },
+      ]),
+    );
+    line.append(order);
+  }
+  line.append(...(options.actions ?? []));
+  element.append(line, below);
+  if (options.filters?.length) element.append(bar.element);
+  host.prepend(element);
+
+  // Scrolling ----------------------------------------------------------------------------------------------------------
+  const away = new AbortController();
+  const scroller = scrollerOf(element);
+  let last = scroller.scrollTop;
+  let turned = last;
+  let down = false;
+  function follow() {
+    const y = Math.max(0, scroller.scrollTop);
+    if (y > last !== down) {
+      down = y > last;
+      turned = last;
+    }
+    last = y;
+    const over = y > 8;
+    element.classList.toggle('sbx-over', over);
+    if (!over) element.classList.remove('sbx-tucked');
+    else if (down && y - turned > 24) {
+      if (!element.classList.contains('sbx-tucked')) closeMenu();
+      element.classList.add('sbx-tucked');
+    } else if (!down && turned - y > 24) element.classList.remove('sbx-tucked');
+    say();
+    shade();
+  }
+  function say() {
+    const date = element.classList.contains('sbx-over') ? seen[0]?.date : undefined;
+    const text = status ?? (date ? write(date) : count(total));
+    if (detail.textContent !== text) detail.textContent = text;
+  }
+  /** Light letters over dark pictures. The colours of the pictures are known, so nothing has to be measured. */
+  function shade() {
+    let light = false;
+    const colors = seen.slice(0, 5).flatMap(({ color }) => (/^#[0-9a-f]{6}$/i.test(color ?? '') ? [color!] : []));
+    if (element.classList.contains('sbx-over') && colors.length) {
+      const bright = colors.reduce((sum, hex) => {
+        const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+        return sum + (0.299 * r! + 0.587 * g! + 0.114 * b!) / 255;
+      }, 0);
+      // Changing takes more than staying, so it doesn't flicker around the middle.
+      light = bright / colors.length < (element.classList.contains('sbx-light') ? 0.62 : 0.54);
+    }
+    element.classList.toggle('sbx-light', light);
+  }
+  (scroller === document.scrollingElement ? document : scroller).addEventListener('scroll', follow, {
+    passive: true,
+    signal: away.signal,
+  });
+  follow();
+
+  return {
+    element,
+    /** An empty line between the title and the filters, for a search field. */
+    below,
+    filters: bar,
+    /** Tell it which items are on screen: pass the grid's `onView` on to it. */
+    view(items: readonly T[]) {
+      seen = items;
+      say();
+      shade();
+    },
+    /** Show something else than the count or date, such as "3 selected". */
+    setStatus(text: string | null) {
+      status = text;
+      say();
+    },
+    setLook(next: Look) {
+      look = next;
+      element.dataset.look = next;
+      bar.setLook(next);
+    },
+    destroy() {
+      away.abort();
+      bar.destroy();
+      element.remove();
+    },
+  };
+}
+export type Header<T extends Photo> = ReturnType<typeof mountHeader<T>>;

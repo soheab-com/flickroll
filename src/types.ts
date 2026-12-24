@@ -19,6 +19,14 @@ export interface Photo {
   placeholder?: string;
   /** The video to play in the viewer. */
   video?: string;
+  /** The animated GIF to play in the viewer. `src` is its still. */
+  gif?: string;
+  /** A short, silent and small video that plays when the pointer rests on it in the grid. */
+  preview?: string;
+  /** Frames of the video or GIF side by side in one picture, shown behind the scrubber. */
+  frames?: { src: string };
+  /** When it was taken. The header shows it while scrolling. */
+  date?: Date;
   /** Shown in the corner, such as "0:14". */
   duration?: string;
   /** An element shown in the other corner, such as a lock. Called for each tile. */
@@ -71,6 +79,8 @@ export interface ViewerOptions<T extends Photo> {
   infoOpen?: boolean;
   actions?: readonly ViewerAction<T>[];
   spring?: SpringOptions;
+  /** Offer to save the frame of a video or GIF that is on screen. */
+  onCapture?: (frame: Blob, item: T) => void;
   onIndex?: (index: number, item: T) => void;
   onClose?: () => void;
 }

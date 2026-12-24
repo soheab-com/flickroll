@@ -18,6 +18,29 @@ export const icons = {
   arrow: drawing('<path d="M19 12H5m7-7-7 7 7 7"/>'),
   check: drawing('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   info: drawing('<circle cx="12" cy="12" r="9.5"/><path d="M12 11.5v5M12 7.6v.1"/>'),
+  pause:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.4" height="14" rx="1.2"/><rect x="13.6" y="5" width="4.4" height="14" rx="1.2"/></svg>',
+  frameBack: drawing('<path d="m14 7-5 5 5 5"/><path d="M18 6.5v11"/>'),
+  frameOn: drawing('<path d="m10 7 5 5-5 5"/><path d="M6 6.5v11"/>'),
+  loop: drawing(
+    '<path d="M17 3.5 20.5 7 17 10.5"/><path d="M4 11V9.5A2.5 2.5 0 0 1 6.5 7h14M7 20.5 3.5 17 7 13.5"/><path d="M20 13v1.5a2.5 2.5 0 0 1-2.5 2.5h-14"/>',
+  ),
+  sound: drawing('<path d="M11 5 6.5 9H3.5v6h3L11 19z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.5a8 8 0 0 1 0 11"/>'),
+  muted: drawing('<path d="M11 5 6.5 9H3.5v6h3L11 19z"/><path d="m15.5 9.5 5 5m0-5-5 5"/>'),
+  float: drawing(
+    '<path d="M20.5 10V6.5a2 2 0 0 0-2-2h-13a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2H9"/><rect x="12.5" y="13" width="8" height="6.5" rx="1.5"/>',
+  ),
+  capture: drawing(
+    '<path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.500M20 15.500V18a2 2 0 0 1-2 2h-2.500M8.500 20H6a2 2 0 0 1-2-2v-2.500"/><circle cx="12" cy="12" r="3"/>',
+  ),
+  more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
+  lines: drawing('<path d="M4.500 7.500h15M7.500 12h9M10.500 16.500h3"/>'),
+  updown: drawing('<path d="m8.500 9.500 3.500-3.500 3.500 3.500M8.500 14.500l3.500 3.500 3.500-3.500"/>'),
+  search: drawing('<circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.300-4.300"/>'),
+  all: drawing(
+    '<rect x="4" y="4" width="6.500" height="6.500" rx="1.200"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.200"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.200"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.200"/>',
+  ),
+  clear: drawing('<path d="m7 7 10 10M17 7 7 17"/>'),
   play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.1v13.8a.8.8 0 0 0 1.2.7l11-6.9a.8.8 0 0 0 0-1.4l-11-6.9a.8.8 0 0 0-1.2.7z"/></svg>',
 };
 

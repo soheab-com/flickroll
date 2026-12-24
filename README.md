@@ -33,6 +33,16 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - Pull down to close, up for details that follow your finger, double-tap or pinch to zoom, scrub along the filmstrip.
 - Every movement is a spring you can catch midway.
 
+**Videos and GIFs**
+- Play, scrub over a strip of frames, step one frame at a time, 0.25× to 2×, sound, repeat, picture in picture, and save the frame on screen. Hold the picture for double speed.
+- GIFs get the same controls, through a small decoder of its own. Browsers can't pause a GIF.
+- In the grid a video plays silently when the pointer rests on it, if you give it a `preview`.
+
+**Header, filters and search**
+- `mountHeader` floats over the pictures: a title with how many there are, or from when they are while you scroll. Its letters turn light over dark pictures.
+- Filters add up. Their menus show how many pictures each choice leaves and stay open while you choose. The row steps aside when you scroll down.
+- `readQuery` turns a sentence such as "videos from last month over 5 mb" into filters, a date and a size, and hands back the words it didn't use. English only for now.
+
 **Going back**
 - `mountBackGesture` adds a swipe back to any page, from anywhere on it. `slide` is how iPhones do it, `predictive` is Android's, with the shrinking page and the arrow.
 - `snapshot` makes the picture of the previous page that shows behind it.
@@ -70,6 +80,10 @@ Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-ra
 | `src/layout.ts` | Where every picture goes, and which one is where. No DOM |
 | `src/grid.ts` | Tiles, zooming, selecting, keyboard |
 | `src/viewer.ts` | The viewer: gestures, details, filmstrip |
+| `src/film.ts` | The strip of small pictures under the viewer |
+| `src/player.ts`, `src/gif.ts` | Video and GIF players, their controls, and reading GIF files |
+| `src/header.ts`, `src/filters.ts`, `src/menu.ts` | The top of a library |
+| `src/search.ts` | Understanding a search. No DOM |
 | `src/back.ts` | Going back, the arrow, snapshots |
 | `src/spring.ts` | Springs, the rubber band, finger speed |
 

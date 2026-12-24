@@ -83,3 +83,21 @@ test('the strip moves along with a swipe, and pictures with the strip', async ({
   });
   expect(middle).toBe(true);
 });
+
+test('dates fit what is on screen, and the title goes to the top', async ({ page }) => {
+  await page.goto('/examples/?header&dates&n=2000');
+  await page.getByText('Album 2', { exact: true }).tap();
+  const first = page.locator('.sbx-date').first();
+  const labels = [await first.innerText()];
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => (window as unknown as { demo: { grid: { zoom(step: 1): void } } }).demo.grid.zoom(1));
+    await page.waitForTimeout(600);
+    labels.push(await first.innerText());
+  }
+  expect(labels[0]).toMatch(/\d.*December/);
+  expect(labels[2]).toBe('December');
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(400);
+  await page.locator('.sbx-header h1').tap();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});

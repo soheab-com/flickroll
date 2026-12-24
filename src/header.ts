@@ -1,6 +1,8 @@
+import { describeDates } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
 import { createFilterBar, type Filter, type FilterState, type Sort } from './filters.js';
 import { closeMenu, type MenuSection, openMenu } from './menu.js';
+import { reducedMotion } from './spring.js';
 import type { Look, Photo } from './types.js';
 
 export interface HeaderOptions<T extends Photo> {
@@ -12,8 +14,10 @@ export interface HeaderOptions<T extends Photo> {
   allLabel?: string;
   /** What the items are called: `(n) => n === 1 ? '1 item' : `${n} items``. */
   count?: (total: number) => string;
-  /** How a date is written while scrolling. */
-  date?: (date: Date) => string;
+  /** How the dates on screen are written while scrolling. Defaults to a day, week, month or years, whichever fits. */
+  date?: (from: Date, to: Date) => string;
+  /** The language for dates, such as `nl`. Defaults to the browser's. */
+  locale?: string;
   /** More choices for the sort menu, such as squares or whole pictures. */
   menu?: () => MenuSection[];
   /** Your own buttons, at the end of the first line. */
@@ -29,8 +33,7 @@ export interface HeaderOptions<T extends Photo> {
 export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderOptions<T>) {
   const sorts = options.sorts ?? [];
   const count = options.count ?? ((total) => `${total.toLocaleString()} ${total === 1 ? 'item' : 'items'}`);
-  const write =
-    options.date ?? ((date) => date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+  const write = options.date ?? ((from, to) => describeDates(from, to, undefined, options.locale));
   let look = options.look ?? 'glass';
   let sort = sorts[0];
   let total = options.items.length;
@@ -42,6 +45,10 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   element.dataset.look = look;
   const line = make('div', 'sbx-header-line');
   const names = make('div', 'sbx-header-names');
+  // A tap on the title goes back to the top, like on a phone.
+  names.addEventListener('click', () =>
+    scroller.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' }),
+  );
   const title = Object.assign(make('h1'), { textContent: options.title });
   const detail = make('p');
   detail.setAttribute('role', 'status');
@@ -114,8 +121,11 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     shade();
   }
   function say() {
-    const date = element.classList.contains('sbx-over') ? seen[0]?.date : undefined;
-    const text = status ?? (date ? write(date) : count(total));
+    const dates = element.classList.contains('sbx-over')
+      ? seen.flatMap(({ date }) => (date ? [date.getTime()] : []))
+      : [];
+    const text =
+      status ?? (dates.length ? write(new Date(Math.min(...dates)), new Date(Math.max(...dates))) : count(total));
     if (detail.textContent !== text) detail.textContent = text;
   }
   /** Light letters over dark pictures. The colours of the pictures are known, so nothing has to be measured. */

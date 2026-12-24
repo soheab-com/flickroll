@@ -1,3 +1,4 @@
+import { dateMarks, nameOf } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
 import { between, type Layout, nearest, neighbour, rows, squares } from './layout.js';
 import { clamp, createSprings, mix, reducedMotion, rubberBand, type SpringOptions, springEasing } from './spring.js';
@@ -16,6 +17,9 @@ interface Layer {
   readonly element: HTMLElement;
   readonly tiles: Map<number, HTMLElement>;
   readonly layout: Layout;
+  /** Labels where a new day, week, month or year begins. */
+  readonly marks: ReadonlyMap<number, string>;
+  readonly labels: Map<number, HTMLElement>;
 }
 
 export interface Grid<T extends Photo> {
@@ -148,7 +152,25 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         target.tiles.delete(index);
       }
     }
-    let after: Element | null = null;
+    for (const [index, label] of target.labels)
+      if (index < start || index >= end) {
+        label.remove();
+        target.labels.delete(index);
+      }
+    if (target.marks.size)
+      for (let index = start; index < end; index++) {
+        const text = target.marks.get(index);
+        if (!text || target.labels.has(index)) continue;
+        const label = make('span', 'sbx-date');
+        label.textContent = text;
+        const { x, y } = target.layout.boxes[index]!;
+        // Near the right edge it grows to the left.
+        const flipped = x > width - 150;
+        label.style.transform = flipped ? `translate(${width}px,${y}px) translateX(-100%)` : `translate(${x}px,${y}px)`;
+        target.labels.set(index, label);
+        target.element.append(label);
+      }
+    let after: Element | null = target.element.querySelector('.sbx-date');
     for (let index = end - 1; index >= start; index--) {
       let tile = target.tiles.get(index);
       if (!tile) {
@@ -161,10 +183,31 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     }
   }
 
+  function datesFor(layout: Layout): ReadonlyMap<number, string> {
+    const wanted = options.dates;
+    if (!wanted || !layout.height) return new Map();
+    const perScreen = (layout.boxes.length / layout.height) * viewport();
+    const marks = dateMarks(
+      items.map((item) => item.date),
+      perScreen,
+    );
+    const locale = typeof wanted === 'object' ? wanted.locale : undefined;
+    const named = new Map<number, string>();
+    let last: { x: number; y: number } | null = null;
+    for (const index of marks?.at ?? []) {
+      const box = layout.boxes[index]!;
+      // Labels that would touch each other say nothing, so the later one gives way.
+      if (last && box.y - last.y < 30 && Math.abs(box.x - last.x) < 150) continue;
+      named.set(index, nameOf(marks!.unit, items[index]!.date!, undefined, locale));
+      last = box;
+    }
+    return named;
+  }
+
   function createLayer(layout: Layout): Layer {
     const element = make('div', 'sbx-layer');
     root.append(element);
-    return { element, tiles: new Map(), layout };
+    return { element, tiles: new Map(), layout, marks: datesFor(layout), labels: new Map() };
   }
 
   function visible(): [number, number] {

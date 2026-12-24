@@ -8,6 +8,8 @@ const ctx = await context({
   format: 'esm',
   outdir: '.',
   outbase: '.',
+  splitting: true,
+  chunkNames: 'examples/chunk-[hash]',
   write: false,
 });
 const { port: actual } = await ctx.serve({ servedir: '.', host: '127.0.0.1', port });

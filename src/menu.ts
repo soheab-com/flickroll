@@ -10,7 +10,10 @@ export interface MenuChoice {
   detail?: string;
   on: boolean;
   disabled?: boolean;
-  pick: () => void;
+  /** Close the menu once it's picked, for things that happen rather than stay on. */
+  closes?: boolean;
+  /** Return a promise when it takes a moment, so the menu shows how it turned out. */
+  pick: () => unknown;
 }
 export interface MenuSection {
   title?: string;
@@ -19,7 +22,7 @@ export interface MenuSection {
   choices: MenuChoice[];
 }
 
-let open: { anchor: Element; close(): void } | null = null;
+let open: { anchor: Element; close(): void; draw(): void } | null = null;
 
 /** A menu that stays open while you choose, so you can see what each choice does. */
 export function openMenu(anchor: HTMLElement, label: string, look: string, sections: () => MenuSection[]) {
@@ -61,8 +64,10 @@ export function openMenu(anchor: HTMLElement, label: string, look: string, secti
           if (choice.detail)
             item.append(Object.assign(make('span', 'sbx-menu-detail'), { textContent: choice.detail }));
           item.addEventListener('click', () => {
-            choice.pick();
+            const done = choice.pick();
+            if (choice.closes) return close();
             draw();
+            if (done instanceof Promise) void done.finally(redrawMenu);
           });
           group.append(item);
         }
@@ -95,7 +100,7 @@ export function openMenu(anchor: HTMLElement, label: string, look: string, secti
   place();
   requestAnimationFrame(() => menu.classList.add('sbx-shown'));
   anchor.setAttribute('aria-expanded', 'true');
-  open = { anchor, close };
+  open = { anchor, close, draw };
 
   // A tap outside only closes the menu. It shouldn't also open the picture that happens to be there.
   addEventListener(
@@ -129,3 +134,5 @@ export function openMenu(anchor: HTMLElement, label: string, look: string, secti
 }
 
 export const closeMenu = () => open?.close();
+/** Draw an open menu again, when something it shows has changed by itself. */
+export const redrawMenu = () => open?.draw();

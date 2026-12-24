@@ -1,6 +1,6 @@
 import { icons, make } from './dom.js';
 import { createGifPainter, parseGif } from './gif.js';
-import { openMenu } from './menu.js';
+import { openMenu, redrawMenu } from './menu.js';
 import { clamp } from './spring.js';
 import type { Photo } from './types.js';
 
@@ -78,6 +78,8 @@ function videoPlayer(photo: Photo, changed: () => void): Player {
     'playing',
   ])
     video.addEventListener(type, changed);
+  // The browser has its own buttons for this too.
+  for (const type of ['enterpictureinpicture', 'leavepictureinpicture']) video.addEventListener(type, redrawMenu);
   return {
     element: video,
     kind: 'video',
@@ -365,6 +367,7 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
           label: 'Picture in picture',
           icon: icons.float,
           on: document.pictureInPictureElement === video,
+          closes: true,
           pick: () => {
             const inside = document.pictureInPictureElement === video;
             void (inside ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
@@ -375,6 +378,7 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
           label: 'Save this frame',
           icon: icons.capture,
           on: false,
+          closes: true,
           pick: async () => {
             const blob = await player?.capture();
             if (blob && photo) options.onCapture?.(blob, photo);

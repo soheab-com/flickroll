@@ -1,4 +1,5 @@
 export { type BackGesture, type BackOptions, createArrow, mountBackGesture, snapshot } from './back.js';
+export { type DateUnit, dateMarks, describeDates } from './dates.js';
 export {
   createFilterBar,
   type Filter,
@@ -17,5 +18,5 @@ export { type Box, type Layout, rows, squares } from './layout.js';
 export { closeMenu, type MenuChoice, type MenuSection, openMenu } from './menu.js';
 export { type DateRange, matchesQuery, type Query, readQuery, type SizeLimit } from './search.js';
 export { createSprings, reducedMotion, rubberBand, type SpringOptions, springEasing } from './spring.js';
-export type { GridOptions, Look, Photo, Shape, ViewerAction, ViewerOptions } from './types.js';
+export type { DocumentView, GridOptions, Look, Photo, Shape, ViewerAction, ViewerOptions } from './types.js';
 export { openViewer, type Viewer } from './viewer.js';

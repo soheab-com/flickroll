@@ -38,8 +38,16 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - GIFs get the same controls, through a small decoder of its own. Browsers can't pause a GIF.
 - In the grid a video plays silently when the pointer rests on it, if you give it a `preview`.
 
+**Files** (`@soheab-com/shoebox/files`)
+- Text and code with colours for about 60 kinds of files: line numbers, finding, wrapping, copying, tidied JSON, and CSV as a table. PDF pages through Mozilla's [pdf.js](https://github.com/mozilla/pdf.js), which you install yourself and which loads when the first PDF opens.
+- Nothing in a file runs. Text goes on the page as text, never as HTML, and scripts, forms and links in a PDF are never loaded.
+
+**Picture in picture** for pictures, GIFs and files, if you turn on `float`. It follows what you open next.
+
 **Header, filters and search**
 - `mountHeader` floats over the pictures: a title with how many there are, or from when they are while you scroll. Its letters turn light over dark pictures.
+- Says a day, a week, months or years, whichever fits what is on screen. With `dates` the grid also labels where a new one begins, and zooming out goes from days to years.
+- A tap on the title goes back to the top.
 - Filters add up. Their menus show how many pictures each choice leaves and stay open while you choose. The row steps aside when you scroll down.
 - `readQuery` turns a sentence such as "videos from last month over 5 mb" into filters, a date and a size, and hands back the words it didn't use. English only for now.
 
@@ -69,6 +77,30 @@ Mark bars that are fixed to the screen with `data-shoebox-fixed`, and sticky one
 
 Swipes that start within 20 pixels of the edge are left to the browser: iOS Safari and Android have their own gesture there and don't let a website replace it.
 
+## Files
+
+```ts
+import { filePreview, pdfFile, textFile } from '@soheab-com/shoebox/files';
+
+const items = [
+  {
+    id: 'a', src: '', width: 3, height: 4, alt: 'thumbs.py',
+    render: () => filePreview('thumbs.py', firstLines),
+    document: textFile({ url: '/files/thumbs.py', name: 'thumbs.py' }),
+  },
+  {
+    id: 'b', src: '', width: 3, height: 4, alt: 'guide.pdf',
+    render: () => filePreview('guide.pdf'),
+    document: pdfFile({
+      url: '/files/guide.pdf', name: 'guide.pdf',
+      load: () => import('pdfjs-dist'), worker: '/pdf.worker.min.mjs',
+    }),
+  },
+];
+```
+
+Shoebox never contacts anyone by itself: it only loads the addresses you give it.
+
 ## Styling
 
 Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-raised`, `--sbx-accent`, `--sbx-on-accent`, `--sbx-glass`, `--sbx-blur`, `--sbx-rim`, `--sbx-panel`, `--sbx-page`, `--sbx-quick`, `--sbx-z-index`. For Material also `--sbx-tonal`, `--sbx-bar`, `--sbx-key`, `--sbx-selected`, `--sbx-arrow` and `--sbx-arrow-armed`, each with an `--sbx-on-…` text colour where it has text. The styles sit in the `shoebox` cascade layer, so your own rules win.
@@ -83,6 +115,9 @@ Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-ra
 | `src/film.ts` | The strip of small pictures under the viewer |
 | `src/player.ts`, `src/gif.ts` | Video and GIF players, their controls, and reading GIF files |
 | `src/header.ts`, `src/filters.ts`, `src/menu.ts` | The top of a library |
+| `src/dates.ts` | Days, weeks, months and years |
+| `src/files/` | Reading text and PDF files, and colouring code |
+| `src/float.ts` | Picture in picture for things that aren't videos |
 | `src/search.ts` | Understanding a search. No DOM |
 | `src/back.ts` | Going back, the arrow, snapshots |
 | `src/spring.ts` | Springs, the rubber band, finger speed |

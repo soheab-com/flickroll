@@ -25,6 +25,11 @@ export interface Photo {
   preview?: string;
   /** Frames of the video or GIF side by side in one picture, shown behind the scrubber. */
   frames?: { src: string };
+  /**
+   * Show a document in the viewer, such as `textFile()` or `pdfFile()` from `@soheab-com/shoebox/files`. Called when
+   * the item is near, so nothing is loaded before that. Give it a `render` for the grid.
+   */
+  document?: (look: Look) => DocumentView;
   /** When it was taken. The header shows it while scrolling. */
   date?: Date;
   /** Shown in the corner, such as "0:14". */
@@ -33,6 +38,15 @@ export interface Photo {
   badge?: () => Element;
   /** Draw something else than a picture, such as a document. Called for the grid and the viewer. */
   render?: (place: 'grid' | 'viewer') => Element;
+}
+
+/** Something to read. It scrolls by itself and brings its own controls. */
+export interface DocumentView {
+  readonly element: HTMLElement;
+  readonly controls?: HTMLElement;
+  /** It's the one on screen now. */
+  show?(): void;
+  destroy(): void;
 }
 
 export type Shape = 'square' | 'whole';
@@ -51,6 +65,11 @@ export interface GridOptions<T extends Photo> {
   /** Which step to start at. Defaults to the second. */
   step?: number;
   selectable?: boolean;
+  /**
+   * Say where a new day, week, month or year begins. Which one depends on how far it's zoomed out. Only shown while the
+   * items are in order of `date`.
+   */
+  dates?: boolean | { locale?: string };
   spring?: SpringOptions;
   onOpen?: (index: number, item: T) => void;
   onSelect?: (state: { selecting: boolean; items: T[] }) => void;
@@ -65,7 +84,7 @@ export interface ViewerAction<T extends Photo> {
   icon: string;
   /** Which group of the toolbar. Defaults to `middle`. */
   place?: 'start' | 'middle' | 'end';
-  run: (item: T, viewer: { close(): void }) => void;
+  run: (item: T, viewer: { close(): void; float(): Promise<boolean>; canFloat: boolean }, button: HTMLElement) => void;
 }
 
 export interface ViewerOptions<T extends Photo> {
@@ -79,6 +98,11 @@ export interface ViewerOptions<T extends Photo> {
   infoOpen?: boolean;
   actions?: readonly ViewerAction<T>[];
   spring?: SpringOptions;
+  /**
+   * Allow pictures, GIFs and documents to float over other apps, like a video. Off by default. Start it with
+   * `viewer.float()` from an action. The floating picture follows what you open next.
+   */
+  float?: boolean;
   /** Offer to save the frame of a video or GIF that is on screen. */
   onCapture?: (frame: Blob, item: T) => void;
   onIndex?: (index: number, item: T) => void;

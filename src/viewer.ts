@@ -1,6 +1,7 @@
 import { createArrow } from './back.js';
 import { icons, make } from './dom.js';
 import { createFilm } from './film.js';
+import { canFloat, createFloater, type Source } from './float.js';
 import type { Grid } from './grid.js';
 import { createControls, createPlayer, type Player, playable } from './player.js';
 import {
@@ -14,7 +15,7 @@ import {
   soften,
   springEasing,
 } from './spring.js';
-import type { Photo, ViewerOptions } from './types.js';
+import type { DocumentView, Photo, ViewerOptions } from './types.js';
 
 const SLOP = 7;
 const GAP = 28;
@@ -34,6 +35,7 @@ interface Slide {
   element: HTMLElement;
   rect: Rect;
   player: Player | null;
+  document: DocumentView | null;
 }
 
 export interface Viewer {
@@ -43,6 +45,8 @@ export interface Viewer {
   go(direction: -1 | 1): void;
   /** Show or hide the details. */
   toggleInfo(open?: boolean): void;
+  /** Let the current picture, GIF, video or document float over other apps. Call it straight from a tap. */
+  float(): Promise<boolean>;
   /** Draw the details of the current picture again. */
   refresh(): void;
   close(): void;
@@ -94,17 +98,18 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const actions = (options.actions ?? []).filter((action) => (action.place ?? 'middle') === place);
     if (!actions.length) continue;
     const group = make('div', `sbx-group sbx-${place}`);
-    for (const action of actions)
-      group.append(
-        button('', action.label, action.icon, () => {
-          const item = items[at];
-          if (item) action.run(item, { close });
-        }),
-      );
+    for (const action of actions) {
+      const made = button('', action.label, action.icon, () => {
+        const item = items[at];
+        if (item) action.run(item, { close: () => close(), float, canFloat: Boolean(floater) }, made);
+      });
+      group.append(made);
+    }
     tools.append(group);
   }
   const bottom = make('div', 'sbx-bottom');
-  bottom.append(controls.element);
+  const shelf = make('div', 'sbx-shelf');
+  bottom.append(controls.element, shelf);
   if (items.length > 1) bottom.append(strip);
   bottom.append(tools);
   const panel = make('div', 'sbx-info');
@@ -119,6 +124,28 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   document.body.style.overflow = 'hidden';
   if (scrollbar) document.body.style.paddingRight = `${scrollbar}px`;
 
+  // Picture in picture for everything that isn't a video.
+  const floater = options.float && canFloat() ? createFloater(() => {}) : null;
+  const floatable = (): Source | null => {
+    const slide = slides.get(at);
+    if (!slide || slide.player?.kind === 'video') return null;
+    return slide.document?.element ?? slide.element.querySelector<HTMLElement>('canvas, img');
+  };
+  async function float(): Promise<boolean> {
+    const video = slides.get(at)?.player?.element;
+    if (video instanceof HTMLVideoElement)
+      return video.requestPictureInPicture().then(
+        () => true,
+        () => false,
+      );
+    const source = floatable();
+    return floater && source ? floater.show(source) : false;
+  }
+  // A tap on the title goes to the top of a document.
+  heading.addEventListener('click', () => slides.get(at)?.document?.element.scrollTo({ top: 0, behavior: 'smooth' }), {
+    signal,
+  });
+
   // Where things go ----------------------------------------------------------------------------------------------------
   let at = clamp(options.index, 0, items.length - 1);
   let slides = new Map<number, Slide>();
@@ -130,6 +157,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   let gone = false;
   let pending = 0;
   const wide = () => innerWidth >= WIDE;
+  const reading = items.some((item) => item.document);
 
   function seat(item: T): Rect {
     W = innerWidth - (sided ? SIDE : 0);
@@ -138,6 +166,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const below = (wide() ? 146 : 142) - (items.length > 1 ? 0 : 56) + (playable(item) ? PLAYER : 0);
     const beside = wide() ? 76 : 0;
     const room = { w: W - beside * 2, h: H - above - below };
+    // Something to read gets all the room there is, up to a comfortable width.
+    if (item.document) {
+      const reach = Math.min(W - (wide() ? 152 : 0), 1000);
+      return { x: (W - reach) / 2, y: above - 6, w: reach, h: H - above - below - (reading ? 58 : 0) + 6 };
+    }
     const ratio = item.width / item.height;
     const w = Math.min(room.w * (item.render ? 0.72 : 1), room.h * ratio);
     return { x: beside + (room.w - w) / 2, y: above + (room.h - w / ratio) / 2, w, h: w / ratio };
@@ -145,11 +178,17 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
 
   function createSlide(item: T): Omit<Slide, 'rect'> {
     const element = make('div', 'sbx-slide');
+    if (item.document) {
+      const view = item.document(options.look ?? 'glass');
+      element.classList.add('sbx-reading');
+      element.append(view.element);
+      return { element, player: null, document: view };
+    }
     if (item.render) {
       const face = item.render('viewer');
       face.classList.add('sbx-face');
       element.append(face);
-      return { element, player: null };
+      return { element, player: null, document: null };
     }
     if (playable(item)) {
       const player: Player = createPlayer(item, () => {
@@ -159,7 +198,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       });
       const play = button('sbx-play', 'Play', icons.play, () => player.play());
       element.append(player.element, play);
-      return { element, player };
+      return { element, player, document: null };
     }
     const image = make('img', 'sbx-face');
     image.alt = item.alt ?? '';
@@ -167,7 +206,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     image.style.backgroundImage = `url("${item.thumb ?? item.src}")`;
     image.src = item.src;
     element.append(image);
-    return { element, player: null };
+    return { element, player: null, document: null };
   }
 
   /** Have the current picture and its neighbours, keeping the ones that are already there. */
@@ -177,7 +216,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       const item = items[index];
       if (!item) continue;
       const rect = seat(item);
-      const { element, player } = slides.get(index) ?? createSlide(item);
+      const { element, player, document: view } = slides.get(index) ?? createSlide(item);
       Object.assign(element.style, {
         left: `${rect.x}px`,
         top: `${rect.y}px`,
@@ -187,11 +226,12 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       element.classList.toggle('sbx-current', index === at);
       if (index !== at) player?.pause();
       if (!element.isConnected) stage.append(element);
-      wanted.set(index, { element, rect, player });
+      wanted.set(index, { element, rect, player, document: view });
     }
-    for (const [index, { element, player }] of slides)
+    for (const [index, { element, player, document: view }] of slides)
       if (!wanted.has(index)) {
         player?.destroy();
+        view?.destroy();
         element.remove();
       }
     slides = wanted;
@@ -267,7 +307,18 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     refresh();
     const player = slides.get(at)?.player ?? null;
     controls.show(player, item);
-    if (!scrubbing) player?.play();
+    const view = slides.get(at)?.document;
+    shelf.replaceChildren(...(view?.controls ? [view.controls] : []));
+    if (!scrubbing) {
+      player?.play();
+      view?.show?.();
+    }
+    if (floater?.active) {
+      const source = floatable();
+      if (source instanceof HTMLImageElement && !source.complete)
+        source.addEventListener('load', () => source === floatable() && floater.update(source), { once: true });
+      else floater.update(source);
+    }
     options.onIndex?.(at, item);
   }
   function refresh() {
@@ -308,7 +359,12 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     describe(scrubbing);
     if (!scrubbing) film.glide(at);
     clearTimeout(resting);
-    if (scrubbing) resting = window.setTimeout(() => closing || slides.get(at)?.player?.play(), 260);
+    if (scrubbing)
+      resting = window.setTimeout(() => {
+        if (closing) return;
+        slides.get(at)?.player?.play();
+        slides.get(at)?.document?.show?.();
+      }, 260);
   }
 
   function toggleInfo(open?: boolean) {
@@ -360,8 +416,12 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     clearTimeout(tap);
     clearTimeout(resting);
     clearTimeout(holding);
-    for (const { player } of slides.values()) player?.destroy();
+    for (const { player, document: view } of slides.values()) {
+      player?.destroy();
+      view?.destroy();
+    }
     controls.destroy();
+    floater?.close();
     film.destroy();
     arrow?.hide();
     grid.hide(null);
@@ -416,7 +476,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   function begin(target: Element, moved = false) {
     const v = grab();
     const two = fingers.size > 1;
-    const axis: Axis | null = two ? 'pinch' : v.s > 1.02 ? 'pan' : null;
+    const axis: Axis | null = two && !items[at]!.document ? 'pinch' : v.s > 1.02 ? 'pan' : null;
     g = { ...centre(), v, axis, spread: two ? spread() : 0, tracker: createTracker(), moved, target };
   }
   root.addEventListener(
@@ -424,7 +484,9 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     (event) => {
       swallow = false;
       const target = event.target as Element;
-      if (closing || event.button || strip.contains(target) || target.closest('.sbx-track')) return;
+      if (closing || event.button || strip.contains(target) || target.closest('.sbx-track, .sbx-shelf')) return;
+      // With a mouse, dragging over text selects it.
+      if (event.pointerType === 'mouse' && target.closest('.sbx-doc')) return;
       if (wide() && panel.contains(target)) return;
       if (details.contains(target) && details.scrollHeight > details.clientHeight + 1) return;
       settle();
@@ -529,6 +591,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     arrow?.hide();
     arrow = null;
     if (slow()) return;
+    // The browser took over, to scroll a document.
+    if (!moved && event.type === 'pointercancel') return;
     if (!moved) return tapped(event, target);
     const stay = () => root.classList.remove('sbx-moving');
     if (event.type === 'pointercancel') {
@@ -584,7 +648,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   );
 
   function zoomAt(x: number, y: number, s: number) {
-    if (items[at]!.render) return;
+    if (items[at]!.render || items[at]!.document) return;
     const r = rect();
     const v = move.now;
     const ox = x - r.x - r.w / 2;
@@ -605,7 +669,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     root.classList.toggle('sbx-bare', s > 1.02);
   }
   function tapped(event: PointerEvent, target: Element) {
-    if (target.closest('button, a, input, .sbx-info')) return;
+    if (target.closest('button, a, input, .sbx-info') || getSelection()?.type === 'Range') return;
     if (move.now.i > 0.5) return toggleInfo(false);
     if (tap) {
       clearTimeout(tap);
@@ -623,7 +687,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   root.addEventListener(
     'wheel',
     (event) => {
-      if (panel.contains(event.target as Node) || strip.contains(event.target as Node)) return;
+      if ((event.target as Element).closest('.sbx-info, .sbx-strip, .sbx-shelf, .sbx-doc')) return;
       event.preventDefault();
       const { s } = move.now;
       if (event.ctrlKey || s > 1.02)
@@ -726,6 +790,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     },
     go,
     toggleInfo,
+    float,
     refresh,
     close: () => close(),
     destroy,

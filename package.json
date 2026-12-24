@@ -32,6 +32,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./files": {
+      "types": "./dist/files/index.d.ts",
+      "import": "./dist/files.js"
+    },
     "./shoebox.css": "./dist/shoebox.css",
     "./package.json": "./package.json"
   },
@@ -59,7 +63,16 @@
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "pdfjs-dist": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "pdfjs-dist": {
+      "optional": true
+    }
   }
 }

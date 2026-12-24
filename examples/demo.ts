@@ -1,3 +1,4 @@
+import { filePreview, pdfFile, textFile } from '../src/files/index.js';
 import {
   type Grid,
   type Look,
@@ -36,11 +37,41 @@ const items: Photo[] = Array.from({ length: count }, (_, i) => {
   };
 });
 
+if (query.has('video')) Object.assign(items[0]!, { video: '/examples/files/none.mp4' });
 if (query.has('gif'))
   Object.assign(items[0]!, { gif: '/unit/fixtures/plain.gif', width: 80, height: 48, duration: 'GIF' });
 items.forEach((item, i) => {
   item.date = new Date(2026, 11, 24 - i);
 });
+
+// Real files, so reading them can be tried and tested.
+if (query.has('files')) {
+  const worker = '/node_modules/pdfjs-dist/build/pdf.worker.min.mjs';
+  const names = [
+    'thumbs.py',
+    'swipe.js',
+    'schema.sql',
+    'config.toml',
+    'deploy.yaml',
+    'photo.json',
+    'views.csv',
+    'notes.md',
+    'hostile.html',
+    'guide.pdf',
+  ];
+  names.forEach((name, i) => {
+    const url = `/examples/files/${name}`;
+    items[i] = {
+      ...items[i]!,
+      id: name,
+      alt: name,
+      document: name.endsWith('.pdf')
+        ? pdfFile({ url, name, worker, load: () => import('pdfjs-dist') })
+        : textFile({ url, name }),
+      render: () => filePreview(name, name),
+    };
+  });
+}
 
 const page = document.querySelector<HTMLElement>('#page')!;
 let grid: Grid<Photo> | null = null;
@@ -116,6 +147,7 @@ function album(number: number) {
     items,
     look,
     selectable: true,
+    dates: query.has('dates') ? { locale: 'en-GB' } : false,
     onSelect: ({ selecting, items: chosen }) => {
       select.textContent = selecting ? `Done (${chosen.length})` : 'Select';
     },
@@ -123,6 +155,7 @@ function album(number: number) {
       viewer = openViewer(grid!, {
         index,
         look,
+        float: true,
         info: (item) => {
           const facts = document.createElement('div');
           facts.className = 'facts';

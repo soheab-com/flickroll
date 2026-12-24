@@ -5,8 +5,11 @@ import { build } from 'esbuild';
 
 rmSync('dist', { recursive: true, force: true });
 await build({
-  entryPoints: ['src/index.ts'],
+  entryPoints: { index: 'src/index.ts', files: 'src/files/index.ts' },
   bundle: true,
+  splitting: true,
+  chunkNames: 'shared-[hash]',
+  external: ['pdfjs-dist'],
   format: 'esm',
   target: 'es2022',
   platform: 'neutral',

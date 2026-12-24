@@ -4,10 +4,10 @@ import { touch } from './touch.js';
 const open = async (page: Page, index: number) => {
   await page.goto('/examples/?files');
   await page.getByText('Album 2', { exact: true }).tap();
-  await page.locator(`.sbx-tile[data-index="${index}"]`).tap();
+  await page.locator(`.flk-tile[data-index="${index}"]`).tap();
   await page.waitForTimeout(700);
 };
-const doc = (page: Page) => page.locator('.sbx-current .sbx-doc');
+const doc = (page: Page) => page.locator('.flk-current .flk-doc');
 
 test('files are only shown: nothing in them runs', async ({ page }) => {
   const dialogs: string[] = [];
@@ -24,7 +24,7 @@ test('files are only shown: nothing in them runs', async ({ page }) => {
   await open(page, 0);
   const title = await page.title();
   for (let i = 0; i < 10; i++) {
-    await expect(doc(page).locator('.sbx-line, .sbx-pdf-text span').first()).toBeAttached();
+    await expect(doc(page).locator('.flk-line, .flk-pdf-text span').first()).toBeAttached();
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(450);
   }
@@ -32,7 +32,7 @@ test('files are only shown: nothing in them runs', async ({ page }) => {
   expect(await page.title()).toBe(title);
   expect(dialogs).toEqual([]);
   expect(outside).toEqual([]);
-  expect(await page.locator('.sbx-doc script, .sbx-doc img, .sbx-doc iframe, .sbx-doc a, .sbx-doc input').count()).toBe(
+  expect(await page.locator('.flk-doc script, .flk-doc img, .flk-doc iframe, .flk-doc a, .flk-doc input').count()).toBe(
     0,
   );
 });
@@ -46,10 +46,10 @@ test('a hostile page is shown as its own text', async ({ page }) => {
 test('text: colours, finding, wrapping and copying', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page, 0);
-  await expect(page.locator('.sbx-reader-about')).toHaveText('Python, 37 lines');
+  await expect(page.locator('.flk-reader-about')).toHaveText('Python, 37 lines');
   await expect(
     doc(page)
-      .locator('.sbx-keyword')
+      .locator('.flk-keyword')
       .filter({ hasText: /^async$/ })
       .first(),
   ).toBeVisible();
@@ -64,10 +64,10 @@ test('text: colours, finding, wrapping and copying', async ({ page, context }) =
   await page.waitForTimeout(400);
   await page.getByRole('button', { name: 'Find' }).tap();
   await page.getByRole('searchbox').fill('preview');
-  await expect(page.locator('.sbx-reader-count')).toHaveText('1 of 7');
+  await expect(page.locator('.flk-reader-count')).toHaveText('1 of 7');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.sbx-reader-count')).toHaveText('2 of 7');
-  await expect(doc(page).locator('.sbx-line-now')).toContainText('Preview');
+  await expect(page.locator('.flk-reader-count')).toHaveText('2 of 7');
+  await expect(doc(page).locator('.flk-line-now')).toContainText('Preview');
   await page.getByRole('button', { name: 'Stop finding' }).tap();
   await page.getByRole('button', { name: 'Copy everything' }).tap();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -81,11 +81,11 @@ test('scrolls by itself, swipes to the next file, and the title goes back to the
   await finger.swipe([195, 560], [195, 200]);
   await page.waitForTimeout(500);
   expect(await top()).toBeGreaterThan(100);
-  await expect(page.locator('.sbx-viewer:not(.sbx-bare)')).toBeVisible();
-  await page.locator('.sbx-title').tap();
+  await expect(page.locator('.flk-viewer:not(.flk-bare)')).toBeVisible();
+  await page.locator('.flk-title').tap();
   await expect.poll(top).toBe(0);
   await finger.swipe([330, 400], [70, 405]);
-  await expect(page.locator('.sbx-title span')).toHaveText('2 of 240');
+  await expect(page.locator('.flk-title span')).toHaveText('2 of 240');
 });
 
 test('JSON can be tidied and CSV shown as a table', async ({ page }) => {
@@ -103,11 +103,11 @@ test('JSON can be tidied and CSV shown as a table', async ({ page }) => {
 
 test('PDF: pages, text and finding', async ({ page }) => {
   await open(page, 9);
-  await expect(page.locator('.sbx-reader-about')).toHaveText('Page 1 of 3');
+  await expect(page.locator('.flk-reader-about')).toHaveText('Page 1 of 3');
   await expect(doc(page).locator('canvas').first()).toBeVisible();
-  await expect(doc(page).locator('.sbx-pdf-text').first()).toContainText('A field guide to the coast');
+  await expect(doc(page).locator('.flk-pdf-text').first()).toContainText('A field guide to the coast');
   await page.getByRole('button', { name: 'Find' }).tap();
   await page.getByRole('searchbox').fill('oystercatcher');
-  await expect(page.locator('.sbx-reader-count')).toHaveText('1 of 2');
-  await expect(page.locator('.sbx-reader-about')).toHaveText('Page 2 of 3');
+  await expect(page.locator('.flk-reader-count')).toHaveText('1 of 2');
+  await expect(page.locator('.flk-reader-about')).toHaveText('Page 2 of 3');
 });

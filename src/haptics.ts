@@ -14,8 +14,8 @@ export type Tick = 'light' | 'medium' | 'heavy' | 'success';
 const PATTERNS: Record<Tick, number | number[]> = { light: 6, medium: 12, heavy: 22, success: [8, 60, 18] };
 /** Things the browser itself acts on. A label inside them takes that over, so they are left alone. Links are handled. */
 const NATIVE = 'summary, [popovertarget], [commandfor], form button:not([type="button"])';
-const PRESS = 'sbx-press';
-const TAPPABLE = 'button, [role="button"], [role="checkbox"], [role="switch"], a[href], .sbx-header-names';
+const PRESS = 'flk-press';
+const TAPPABLE = 'button, [role="button"], [role="checkbox"], [role="switch"], a[href], .flk-header-names';
 
 let allowed = true;
 let label: HTMLLabelElement | null = null;
@@ -44,7 +44,7 @@ function relay(event: TouchEvent) {
   // It has a switch of its own, which the tap flips by itself.
   if (under?.classList.contains(PRESS)) return;
   const target = under?.closest<HTMLElement>(TAPPABLE);
-  if (!target || target.matches(NATIVE) || target.closest('[data-shoebox-no-haptics]')) return;
+  if (!target || target.matches(NATIVE) || target.closest('[data-flickroll-no-haptics]')) return;
   const made = document.createElement('label');
   made.setAttribute('aria-hidden', 'true');
   const [x, y] = [touch.clientX - 24, touch.clientY - 24];
@@ -60,7 +60,7 @@ function relay(event: TouchEvent) {
   setTimeout(() => made === label && drop(), 500);
 }
 
-/** Get ready for ticks. Everything in Shoebox that is mounted does this by itself. */
+/** Get ready for ticks. Everything in Flickroll that is mounted does this by itself. */
 export function listenForTaps() {
   if (listening || typeof document === 'undefined' || canVibrate() || !hasSwitch()) return;
   listening = true;

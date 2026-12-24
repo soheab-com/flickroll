@@ -15,6 +15,8 @@
       "examples/**/*.ts",
       "scripts/**/*.mjs",
       "demo/main.ts",
+      "brand/**/*.js",
+      "brand/**/*.mjs",
       "demo/look.js",
       "*.ts",
       "*.json",

@@ -132,7 +132,7 @@ function album(number: number, back = false) {
   const header = heading(`Album ${number}`);
   const chip = document.createElement('div');
   chip.className = 'chip';
-  chip.dataset.shoeboxFixed = '';
+  chip.dataset.flickrollFixed = '';
   page.replaceChildren(chip, header);
   scrollTo(0, 0);
   if (query.has('header')) {

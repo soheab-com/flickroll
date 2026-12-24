@@ -1,4 +1,8 @@
-# Shoebox
+![Flickroll: flick through your camera roll](demo/social.jpg)
+
+# Flickroll
+
+**Flick through your camera roll.**
 
 A photo library for the web that works like the one on your phone. A grid you can pinch, swipe across to select, and a viewer you can throw around. Plain TypeScript and CSS with no dependencies, so it works with any framework or none.
 
@@ -9,8 +13,8 @@ It comes in two looks: Liquid Glass, after iOS, and Material Expressive, after A
 ## Quick start
 
 ```ts
-import { mountGrid, openViewer } from '@soheab-com/shoebox';
-import '@soheab-com/shoebox/shoebox.css';
+import { mountGrid, openViewer } from '@soheab-com/flickroll';
+import '@soheab-com/flickroll/flickroll.css';
 
 const grid = mountGrid(document.querySelector('#photos')!, {
   items: [{ id: '1', src: '/1.jpg', thumb: '/1-small.jpg', width: 3000, height: 2000, alt: 'A boat at sea' }],
@@ -40,7 +44,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - GIFs get the same controls, through a small decoder of its own. Browsers can't pause a GIF.
 - In the grid a video plays silently when the pointer rests on it, if you give it a `preview`.
 
-**Files** (`@soheab-com/shoebox/files`)
+**Files** (`@soheab-com/flickroll/files`)
 - Text and code with colours for about 60 kinds of files: line numbers, finding, wrapping, copying, tidied JSON, and CSV as a table. PDF pages through Mozilla's [pdf.js](https://github.com/mozilla/pdf.js), which you install yourself and which loads when the first PDF opens.
 - Nothing in a file runs. Text goes on the page as text, never as HTML, and scripts, forms and links in a PDF are never loaded.
 
@@ -54,7 +58,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - `readQuery` turns a sentence such as "videos from last month over 5 mb" into filters, a date and a size, and hands back the words it didn't use. English only for now.
 
 **On a phone**
-- `tick()` gives a small tick under the finger, and Shoebox uses it for its own buttons. On Android it also ticks while selecting, scrubbing and pinching. iPhones allow one tick per tap, and ticks along something that is only for dragging, like the scrubber. How it works there isn't official and can stop with an update; the ideas come from [ios-haptics](https://github.com/tijnjh/ios-haptics) and [vibration](https://github.com/ilyassesalama/vibration), both MIT. `setHaptics(false)` turns it off.
+- `tick()` gives a small tick under the finger, and Flickroll uses it for its own buttons. On Android it also ticks while selecting, scrubbing and pinching. iPhones allow one tick per tap, and ticks along something that is only for dragging, like the scrubber. How it works there isn't official and can stop with an update; the ideas come from [ios-haptics](https://github.com/tijnjh/ios-haptics) and [vibration](https://github.com/ilyassesalama/vibration), both MIT. `setHaptics(false)` turns it off.
 - `edges` decides what the status bar shows while pictures scroll under it: blurred pictures, their colour, or nothing. Safari ignores `theme-color`, so this works through what touches the edge of the page. `edgeColor()` reads the colour of a picture's edge, for a page that starts with one.
 
 **Remembering**
@@ -69,7 +73,7 @@ Keyboard, screen readers, Reduce Motion and Reduce Transparency are supported.
 ## Going back
 
 ```ts
-import { mountBackGesture, snapshot } from '@soheab-com/shoebox';
+import { mountBackGesture, snapshot } from '@soheab-com/flickroll';
 
 // When leaving a page:
 previous = snapshot(page);
@@ -82,14 +86,14 @@ mountBackGesture({
 });
 ```
 
-Mark bars that are fixed to the screen with `data-shoebox-fixed`, and sticky ones with `data-shoebox-fixed="sticky"`, so they stay in place while the page moves.
+Mark bars that are fixed to the screen with `data-flickroll-fixed`, and sticky ones with `data-flickroll-fixed="sticky"`, so they stay in place while the page moves.
 
 Swipes that start within 20 pixels of the edge are left to the browser: iOS Safari and Android have their own gesture there and don't let a website replace it.
 
 ## Files
 
 ```ts
-import { filePreview, pdfFile, textFile } from '@soheab-com/shoebox/files';
+import { filePreview, pdfFile, textFile } from '@soheab-com/flickroll/files';
 
 const items = [
   {
@@ -108,11 +112,11 @@ const items = [
 ];
 ```
 
-Shoebox never contacts anyone by itself: it only loads the addresses you give it.
+Flickroll never contacts anyone by itself: it only loads the addresses you give it.
 
 ## Styling
 
-Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-raised`, `--sbx-accent`, `--sbx-on-accent`, `--sbx-glass`, `--sbx-blur`, `--sbx-rim`, `--sbx-panel`, `--sbx-page`, `--sbx-quick`, `--sbx-z-index`, `--sbx-menu-z-index`. For Material also `--sbx-tonal`, `--sbx-bar`, `--sbx-key`, `--sbx-selected`, `--sbx-arrow` and `--sbx-arrow-armed`, each with an `--sbx-on-…` text colour where it has text. The styles sit in the `shoebox` cascade layer, so your own rules win.
+Set these on any ancestor: `--flk-surface`, `--flk-ink`, `--flk-soft`, `--flk-raised`, `--flk-accent`, `--flk-on-accent`, `--flk-glass`, `--flk-blur`, `--flk-rim`, `--flk-panel`, `--flk-page`, `--flk-quick`, `--flk-z-index`, `--flk-menu-z-index`. For Material also `--flk-tonal`, `--flk-bar`, `--flk-key`, `--flk-selected`, `--flk-arrow` and `--flk-arrow-armed`, each with an `--flk-on-…` text colour where it has text. The styles sit in the `flickroll` cascade layer, so your own rules win.
 
 ## Code map
 
@@ -136,7 +140,11 @@ Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-ra
 
 ## Demo
 
+Live at [soheab.com/flickroll](https://soheab.com/flickroll/), which serves `demo/dist` as it is on the server.
+
 `npm run build:demo` makes `demo/dist`: a folder of plain files that works at any address. The photos come from Unsplash and the clips from the Blender Foundation; their names are in `demo/photos.json` and on the page.
+
+`npm run build:brand` draws the icon and the social banner again from `brand/scene.js`, a small three.js scene. It takes a few minutes.
 
 ## Developing
 

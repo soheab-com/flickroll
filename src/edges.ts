@@ -64,7 +64,7 @@ export function edgeColor(image: HTMLImageElement, edge: 'top' | 'bottom' = 'top
 export function createEdges() {
   const strips = (['top', 'bottom'] as const).map((side) => {
     const strip = document.createElement('div');
-    strip.className = `sbx-edge sbx-edge-${side}`;
+    strip.className = `flk-edge flk-edge-${side}`;
     strip.setAttribute('aria-hidden', 'true');
     document.body.append(strip);
     return strip;

@@ -73,13 +73,13 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
 
   // The page of the viewer ---------------------------------------------------------------------------------------------
   listenForTaps();
-  const root = make('div', 'sbx-viewer sbx-moving');
+  const root = make('div', 'flk-viewer flk-moving');
   root.dataset.look = options.look ?? 'glass';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Viewer');
   const button = (name: string, label: string, icon: string, act: () => void) => {
-    const element = make('button', `sbx-button ${name}`, icon);
+    const element = make('button', `flk-button ${name}`, icon);
     element.type = 'button';
     element.setAttribute('aria-label', label);
     element.addEventListener(
@@ -92,16 +92,16 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     );
     return element;
   };
-  const veil = make('div', 'sbx-veil');
-  const stage = make('div', 'sbx-stage');
-  const heading = make('div', 'sbx-title');
-  const top = make('div', 'sbx-top');
-  const closer = button('sbx-close', 'Back', icons.back, () => close());
+  const veil = make('div', 'flk-veil');
+  const stage = make('div', 'flk-stage');
+  const heading = make('div', 'flk-title');
+  const top = make('div', 'flk-top');
+  const closer = button('flk-close', 'Back', icons.back, () => close());
   top.append(closer, heading);
-  if (options.info) top.append(button('sbx-info-button', 'Details', icons.info, () => toggleInfo()));
+  if (options.info) top.append(button('flk-info-button', 'Details', icons.info, () => toggleInfo()));
   else top.append(make('span'));
-  const previous = button('sbx-step sbx-previous', 'Previous', icons.back, () => go(-1));
-  const next = button('sbx-step sbx-next', 'Next', icons.next, () => go(1));
+  const previous = button('flk-step flk-previous', 'Previous', icons.back, () => go(-1));
+  const next = button('flk-step flk-next', 'Next', icons.next, () => go(1));
   const film = createFilm(items, (index, scrubbing) => land(index, scrubbing));
   const strip = film.element;
   const { onCapture } = options;
@@ -109,7 +109,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     look: options.look ?? 'glass',
     ...(onCapture && { onCapture: (blob: Blob) => onCapture(blob, items[at]!) }),
   });
-  const tools = make('div', 'sbx-tools');
+  const tools = make('div', 'flk-tools');
   const buttons = new Map<ViewerAction<T>, HTMLElement>();
   /** Show which actions are on for this item. One that turns on gives a little jump. */
   function restate(jump = false) {
@@ -128,7 +128,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   for (const place of ['start', 'middle', 'end'] as const) {
     const actions = (options.actions ?? []).filter((action) => (action.place ?? 'middle') === place);
     if (!actions.length) continue;
-    const group = make('div', `sbx-group sbx-${place}`);
+    const group = make('div', `flk-group flk-${place}`);
     for (const action of actions) {
       const made = button('', action.label, action.icon, () => {
         const item = items[at];
@@ -141,20 +141,20 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         );
         restate(true);
       });
-      if (action.on) made.classList.add('sbx-toggle');
+      if (action.on) made.classList.add('flk-toggle');
       buttons.set(action, made);
       group.append(made);
     }
     tools.append(group);
   }
-  const bottom = make('div', 'sbx-bottom');
-  const shelf = make('div', 'sbx-shelf');
+  const bottom = make('div', 'flk-bottom');
+  const shelf = make('div', 'flk-shelf');
   bottom.append(controls.element, shelf);
   if (items.length > 1) bottom.append(strip);
   bottom.append(tools);
-  const panel = make('div', 'sbx-info');
-  const details = make('div', 'sbx-info-body');
-  panel.append(make('div', 'sbx-grabber'), details);
+  const panel = make('div', 'flk-info');
+  const details = make('div', 'flk-info-body');
+  panel.append(make('div', 'flk-grabber'), details);
   root.append(veil, stage, previous, next, top, bottom);
   if (options.info) root.append(panel);
   document.body.append(root);
@@ -217,16 +217,16 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   }
 
   function createSlide(item: T): Omit<Slide, 'rect'> {
-    const element = make('div', 'sbx-slide');
+    const element = make('div', 'flk-slide');
     if (item.document) {
       const view = item.document(options.look ?? 'glass');
-      element.classList.add('sbx-reading');
+      element.classList.add('flk-reading');
       element.append(view.element);
       return { element, player: null, document: view };
     }
     if (item.render) {
       const face = item.render('viewer');
-      face.classList.add('sbx-face');
+      face.classList.add('flk-face');
       element.append(face);
       return { element, player: null, document: null };
     }
@@ -234,13 +234,13 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       const player: Player = createPlayer(item, () => {
         if (slides.get(at)?.player !== player) return;
         controls.update();
-        element.classList.toggle('sbx-playing', player.playing);
+        element.classList.toggle('flk-playing', player.playing);
       });
-      const play = button('sbx-play', 'Play', icons.play, () => player.play());
+      const play = button('flk-play', 'Play', icons.play, () => player.play());
       element.append(player.element, play);
       return { element, player, document: null };
     }
-    const image = make('img', 'sbx-face');
+    const image = make('img', 'flk-face');
     image.alt = item.alt ?? '';
     image.draggable = false;
     image.style.backgroundImage = `url("${item.thumb ?? item.src}")`;
@@ -263,7 +263,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         width: `${rect.w}px`,
         height: `${rect.h}px`,
       });
-      element.classList.toggle('sbx-current', index === at);
+      element.classList.toggle('flk-current', index === at);
       if (index !== at) player?.pause();
       if (!element.isConnected) stage.append(element);
       wanted.set(index, { element, rect, player, document: view });
@@ -434,8 +434,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const copy = slide.element.cloneNode(true) as HTMLElement;
     const drawn = slide.element.querySelectorAll('canvas');
     copy.querySelectorAll('canvas').forEach((canvas, i) => canvas.getContext('2d')?.drawImage(drawn[i]!, 0, 0));
-    for (const extra of copy.querySelectorAll('.sbx-play')) extra.remove();
-    copy.classList.add('sbx-viewer');
+    for (const extra of copy.querySelectorAll('.flk-play')) extra.remove();
+    copy.classList.add('flk-viewer');
     copy.dataset.look = root.dataset.look ?? '';
     const falling = toss([{ element: copy, from }], into);
     slide.element.style.visibility = 'hidden';
@@ -486,7 +486,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       if (on === sided) return;
       const before = rect();
       sided = on;
-      root.classList.toggle('sbx-sided', sided);
+      root.classList.toggle('flk-sided', sided);
       build();
       const after = rect();
       move.set({
@@ -500,8 +500,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       return;
     }
     const on = open ?? move.now.i < 0.5;
-    root.classList.remove('sbx-bare');
-    root.classList.toggle('sbx-informed', on);
+    root.classList.remove('flk-bare');
+    root.classList.toggle('flk-informed', on);
     move.to({ ...home, i: on ? 1 : 0 });
   }
 
@@ -510,7 +510,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     settle();
     closing = true;
     slides.get(at)?.player?.pause();
-    root.classList.add('sbx-moving');
+    root.classList.add('flk-moving');
     const target = fromGrid();
     if (!target) stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
     const index = at;
@@ -576,7 +576,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     if (!fast) return false;
     fast.player.rate = fast.rate;
     fast = null;
-    root.classList.remove('sbx-fast');
+    root.classList.remove('flk-fast');
     return true;
   };
   let arrow: ReturnType<typeof createArrow> | null = null;
@@ -608,9 +608,9 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     (event) => {
       swallow = false;
       const target = event.target as Element;
-      if (closing || event.button || strip.contains(target) || target.closest('.sbx-track, .sbx-shelf')) return;
+      if (closing || event.button || strip.contains(target) || target.closest('.flk-track, .flk-shelf')) return;
       // With a mouse, dragging over text selects it.
-      if (event.pointerType === 'mouse' && target.closest('.sbx-doc')) return;
+      if (event.pointerType === 'mouse' && target.closest('.flk-doc')) return;
       if (wide() && panel.contains(target)) return;
       if (details.contains(target) && details.scrollHeight > details.clientHeight + 1) return;
       settle();
@@ -623,7 +623,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         holding = window.setTimeout(() => {
           fast = { player, rate: player.rate };
           player.rate = 2;
-          root.classList.add('sbx-fast');
+          root.classList.add('flk-fast');
           feel.tick('medium');
         }, 380);
       else if (event.pointerType !== 'mouse' && fingers.size === 1 && g?.v.s === 1)
@@ -693,7 +693,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       } else if (g.axis === 'leave') {
         // Past the last picture there is only the way back: it lets go of the screen and shows the grid behind it.
         const amount = Math.min(1, Math.abs(dx) / W);
-        root.classList.add('sbx-moving');
+        root.classList.add('flk-moving');
         move.set({
           ...v,
           x: material ? dx * 0.35 : dx,
@@ -710,7 +710,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         turn(i > 0.5);
       } else {
         const down = Math.max(0, dy);
-        root.classList.toggle('sbx-moving', down > 12);
+        root.classList.toggle('flk-moving', down > 12);
         move.set({
           ...v,
           y: dy > 0 ? dy : rubberBand(dy, H * 0.4),
@@ -743,7 +743,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     if (!moved) return tapped(event, target);
     // A quick flick does it without ever reaching that point, so it ticks as it leaves.
     const flick = () => ready || feel.release('medium');
-    const stay = () => root.classList.remove('sbx-moving');
+    const stay = () => root.classList.remove('flk-moving');
     if (event.type === 'pointercancel') {
       stay();
       return void move.to({ ...home, i: v.i > 0.5 ? 1 : 0 });
@@ -774,8 +774,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     } else if (axis === 'info') {
       const open = v.i - (speed.y * 0.18) / panelHeight > 0.5;
       if (open !== ready) feel.release('medium');
-      root.classList.remove('sbx-bare');
-      root.classList.toggle('sbx-informed', open);
+      root.classList.remove('flk-bare');
+      root.classList.toggle('flk-informed', open);
       move.to({ ...home, i: open ? 1 : 0 }, { i: -speed.y / panelHeight });
     } else {
       if (v.s < 0.82) return close();
@@ -788,7 +788,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         { ...home, s, x: rest(v.x, speed.x, limit.x), y: rest(v.y, speed.y, limit.y) },
         axis === 'pan' ? { x: speed.x, y: speed.y } : {},
       );
-      root.classList.toggle('sbx-bare', s > 1.02);
+      root.classList.toggle('flk-bare', s > 1.02);
     }
   }
   root.addEventListener('pointerup', lift, { signal });
@@ -823,11 +823,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
             y: clamp(oy - (oy - v.y) * k, -limit.y, limit.y),
           },
     );
-    root.classList.toggle('sbx-bare', s > 1.02);
+    root.classList.toggle('flk-bare', s > 1.02);
   }
   function tapped(event: PointerEvent, target: Element) {
     // On an iPhone the switch for the ticks lies over the play button.
-    const play = slides.get(at)?.element.querySelector('.sbx-play')?.getBoundingClientRect();
+    const play = slides.get(at)?.element.querySelector('.flk-play')?.getBoundingClientRect();
     const { clientX: x, clientY: y } = event;
     const paused = slides.get(at)?.player?.playing === false;
     if (paused && play && stage.contains(target) && !target.closest('button')) {
@@ -837,7 +837,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       }
     }
     const covered = stage.contains(target) && target instanceof HTMLInputElement;
-    if ((!covered && target.closest('button, a, input, .sbx-info')) || getSelection()?.type === 'Range') return;
+    if ((!covered && target.closest('button, a, input, .flk-info')) || getSelection()?.type === 'Range') return;
     if (move.now.i > 0.5) return toggleInfo(false);
     if (tap) {
       clearTimeout(tap);
@@ -847,7 +847,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     }
     tap = window.setTimeout(() => {
       tap = 0;
-      root.classList.toggle('sbx-bare');
+      root.classList.toggle('flk-bare');
     }, 230);
   }
   for (const type of ['gesturestart', 'gesturechange'])
@@ -855,7 +855,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   /** The menu for the picture itself. */
   function offer(target: Element, { clientX: x, clientY: y }: MouseEvent): boolean {
     const item = items[at];
-    if (!options.menu || !item || closing || target.closest('.sbx-doc, button, .sbx-info, .sbx-bottom, .sbx-top'))
+    if (!options.menu || !item || closing || target.closest('.flk-doc, button, .flk-info, .flk-bottom, .flk-top'))
       return false;
     const { menu } = options;
     openMenu(stage, item.alt ?? item.id, root.dataset.look ?? 'glass', () => menu(item), undefined, { x, y });
@@ -868,7 +868,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       if (
         (event as PointerEvent).pointerType === 'mouse'
           ? offer(target, event)
-          : !target.closest(stage.contains(target) ? '.sbx-doc' : '.sbx-doc, input')
+          : !target.closest(stage.contains(target) ? '.flk-doc' : '.flk-doc, input')
       )
         event.preventDefault();
     },
@@ -878,7 +878,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   root.addEventListener(
     'wheel',
     (event) => {
-      if ((event.target as Element).closest('.sbx-info, .sbx-strip, .sbx-shelf, .sbx-doc')) return;
+      if ((event.target as Element).closest('.flk-info, .flk-strip, .flk-shelf, .flk-doc')) return;
       event.preventDefault();
       const { s } = move.now;
       if (event.ctrlKey || s > 1.02)
@@ -945,7 +945,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     () => {
       if (!wide()) {
         sided = false;
-        root.classList.remove('sbx-sided');
+        root.classList.remove('flk-sided');
       }
       build();
       refresh();
@@ -957,20 +957,20 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
 
   // Open ---------------------------------------------------------------------------------------------------------------
   const curve = springEasing(spring);
-  root.style.setProperty('--sbx-move', `${Math.round(curve.duration)}ms ${curve.easing}`);
+  root.style.setProperty('--flk-move', `${Math.round(curve.duration)}ms ${curve.easing}`);
   if (options.infoOpen && wide() && options.info) {
     sided = true;
-    root.classList.add('sbx-sided');
+    root.classList.add('flk-sided');
   }
   build();
   describe();
   const from = options.instant ? home : fromGrid();
   move.set({ ...home, ...(from ?? { s: 0.9 }), o: options.instant ? 1 : 0 });
-  if (options.instant) root.classList.remove('sbx-moving');
+  if (options.instant) root.classList.remove('flk-moving');
   film.measure();
   film.follow(at);
-  move.to(home, {}, () => root.classList.remove('sbx-moving'));
-  setTimeout(() => closing || g || root.classList.remove('sbx-moving'), 220);
+  move.to(home, {}, () => root.classList.remove('flk-moving'));
+  setTimeout(() => closing || g || root.classList.remove('flk-moving'), 220);
   closer.focus({ preventScroll: true });
 
   return {

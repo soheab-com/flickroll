@@ -74,16 +74,16 @@ export function createFilterBar<T extends Photo>(options: FilterBarOptions<T>) {
   let state = options.state ?? {};
   let extra: ((item: T) => boolean) | null = null;
   listenForTaps();
-  const element = make('div', 'sbx-filters');
+  const element = make('div', 'flk-filters');
   element.dataset.look = look;
   element.setAttribute('role', 'group');
   element.setAttribute('aria-label', 'Filters');
 
   const chip = (label: string, icon: string | undefined, act: (button: HTMLButtonElement) => void) => {
-    const button = make('button', 'sbx-chip');
+    const button = make('button', 'flk-chip');
     button.type = 'button';
-    if (icon) button.append(make('span', 'sbx-chip-icon', icon));
-    button.append(Object.assign(make('span', 'sbx-chip-label'), { textContent: label }));
+    if (icon) button.append(make('span', 'flk-chip-icon', icon));
+    button.append(Object.assign(make('span', 'flk-chip-label'), { textContent: label }));
     button.addEventListener('click', () => {
       tick();
       act(button);
@@ -121,7 +121,7 @@ export function createFilterBar<T extends Photo>(options: FilterBarOptions<T>) {
         ]);
       });
       if (filter.options) {
-        button.append(make('span', 'sbx-chip-more', icons.updown));
+        button.append(make('span', 'flk-chip-more', icons.updown));
         button.setAttribute('aria-haspopup', 'menu');
       }
       return [filter.id, button] as const;
@@ -138,7 +138,7 @@ export function createFilterBar<T extends Photo>(options: FilterBarOptions<T>) {
       button.setAttribute('aria-pressed', String(on.length > 0));
       if (!filter.options) continue;
       const names = filter.options.filter((option) => on.includes(option.id)).map((option) => option.label);
-      button.querySelector('.sbx-chip-label')!.textContent =
+      button.querySelector('.flk-chip-label')!.textContent =
         names.length > 2 ? `${filter.label}: ${names.length}` : names.join(', ') || filter.label;
     }
   }

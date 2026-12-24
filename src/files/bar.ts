@@ -33,21 +33,21 @@ export function createBar(options: {
   copy?: () => string | null;
   menu: () => MenuSection[];
 }) {
-  const element = make('div', 'sbx-reader');
-  const about = make('span', 'sbx-reader-about');
+  const element = make('div', 'flk-reader');
+  const about = make('span', 'flk-reader-about');
   about.setAttribute('role', 'status');
   const button = (icon: string, label: string, act: () => void) => {
-    const made = make('button', 'sbx-button', icon);
+    const made = make('button', 'flk-button', icon);
     made.type = 'button';
     made.setAttribute('aria-label', label);
     made.addEventListener('click', act);
     return made;
   };
-  const field = make('div', 'sbx-reader-find');
+  const field = make('div', 'flk-reader-find');
   const input = make('input');
   Object.assign(input, { type: 'search', placeholder: 'Find in this file', autocomplete: 'off', spellcheck: false });
   input.setAttribute('aria-label', 'Find in this file');
-  const count = make('span', 'sbx-reader-count');
+  const count = make('span', 'flk-reader-count');
   count.setAttribute('role', 'status');
   let asked = 0;
   async function find(step: number) {
@@ -56,7 +56,7 @@ export function createBar(options: {
     if (mine === asked) count.textContent = input.value ? (total ? `${at} of ${total}` : 'None') : '';
   }
   const show = (on: boolean) => {
-    element.classList.toggle('sbx-finding', on);
+    element.classList.toggle('flk-finding', on);
     if (on) {
       input.focus();
       input.select();
@@ -80,7 +80,7 @@ export function createBar(options: {
     else return;
     event.preventDefault();
   });
-  const row = make('div', 'sbx-reader-row');
+  const row = make('div', 'flk-reader-row');
   row.append(
     about,
     button(icons.search, 'Find', () => show(true)),

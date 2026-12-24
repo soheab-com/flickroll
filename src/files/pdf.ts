@@ -23,13 +23,13 @@ const MOST_PIXELS = 16_000_000;
  */
 export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
   return (look) => {
-    const element = make('div', 'sbx-doc sbx-pdf');
+    const element = make('div', 'flk-doc flk-pdf');
     element.dataset.look = look;
     element.tabIndex = 0;
     element.setAttribute('role', 'document');
     element.setAttribute('aria-label', options.name);
-    const paper = make('div', 'sbx-pages');
-    const note = (words: string) => Object.assign(make('p', 'sbx-doc-note'), { textContent: words });
+    const paper = make('div', 'flk-pages');
+    const note = (words: string) => Object.assign(make('p', 'flk-doc-note'), { textContent: words });
     paper.append(note('Opening…'));
     element.append(paper);
 
@@ -77,7 +77,7 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
       } catch {
         return; // Another size was asked for in the meantime.
       }
-      const layer = make('div', 'sbx-pdf-text');
+      const layer = make('div', 'flk-pdf-text');
       layer.style.setProperty('--total-scale-factor', String(scale));
       layer.style.setProperty('--scale-factor', String(scale));
       page.element.replaceChildren(canvas, layer);
@@ -213,7 +213,7 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
       const first = (await file.getPage(1)).getViewport({ scale: 1 });
       pages = Array.from({ length: file.numPages }, (_, i) => ({
         number: i + 1,
-        element: make('div', 'sbx-page'),
+        element: make('div', 'flk-page'),
         size: { width: first.width, height: first.height },
         drawn: 0,
         task: null,
@@ -304,8 +304,8 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
       controls: bar.element,
       show() {
         if (painted) {
-          CSS.highlights.set('sbx-found', painted.all);
-          CSS.highlights.set('sbx-found-now', painted.now);
+          CSS.highlights.set('flk-found', painted.all);
+          CSS.highlights.set('flk-found-now', painted.now);
         }
         if (asked) return;
         asked = true;
@@ -320,9 +320,9 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
         sized.disconnect();
         for (const page of pages) page.task?.cancel();
         void loading?.destroy();
-        if (painted && CSS.highlights.get('sbx-found') === painted.all) {
-          CSS.highlights.delete('sbx-found');
-          CSS.highlights.delete('sbx-found-now');
+        if (painted && CSS.highlights.get('flk-found') === painted.all) {
+          CSS.highlights.delete('flk-found');
+          CSS.highlights.delete('flk-found-now');
         }
       },
     };

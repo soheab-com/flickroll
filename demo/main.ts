@@ -13,6 +13,7 @@ import {
   openViewer,
   type Photo,
   recallPlace,
+  reducedMotion,
   tick,
   type Viewer,
 } from '../src/index.js';
@@ -24,7 +25,7 @@ interface Item extends Photo {
   by?: string;
 }
 
-// The things in the box -------------------------------------------------------------------------------------------------
+// The library's items ---------------------------------------------------------------------------------------------------
 const today = new Date();
 const daysAgo = (days: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - days, 14);
 const title = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
@@ -90,7 +91,7 @@ for (const item of items)
   };
 
 // The look --------------------------------------------------------------------------------------------------------------
-const LOOK = 'shoebox-demo:look';
+const LOOK = 'flickroll-demo:look';
 const root = document.documentElement;
 let look: Look = root.dataset.look === 'material' ? 'material' : 'glass';
 let theme = root.dataset.theme ?? 'system';
@@ -130,7 +131,7 @@ function say(text: string) {
 }
 
 // The library -----------------------------------------------------------------------------------------------------------
-const PLACE = 'shoebox-demo:place';
+const PLACE = 'flickroll-demo:place';
 const place = recallPlace(PLACE);
 const library = document.querySelector<HTMLElement>('#library')!;
 let grid: Grid<Item>;
@@ -165,7 +166,7 @@ const offer = (chosen: readonly Item[], away: () => void): MenuSection[] => [
 
 const select = document.createElement('button');
 select.type = 'button';
-select.className = 'sbx-chip';
+select.className = 'flk-chip';
 select.textContent = 'Select';
 select.addEventListener('click', () => {
   tick();
@@ -174,7 +175,7 @@ select.addEventListener('click', () => {
 
 const kind = (id: Kind, label: string) => ({ id, label, test: (item: Item) => item.kind === id });
 const header: Header<Item> = mountHeader(library, {
-  title: 'Everything',
+  title: 'Library',
   items,
   look,
   ...(place?.filters && { state: place.filters }),
@@ -194,7 +195,7 @@ const header: Header<Item> = mountHeader(library, {
 async function discard(item: Item) {
   const bin = viewer?.element.querySelector<HTMLElement>('[aria-label="Delete"]');
   if (!viewer || !bin) return;
-  if (await confirmFrom(bin, { message: 'Take this out of the box?', action: 'Delete', look }))
+  if (await confirmFrom(bin, { message: 'Delete this?', action: 'Delete', look }))
     await viewer?.remove(() => take([item.id]), bin);
 }
 function open(index: number, instant = false) {
@@ -247,13 +248,13 @@ function open(index: number, instant = false) {
 grid = mountGrid(library, {
   items: header.items,
   look,
-  label: 'Everything in the box',
+  label: 'The library',
   selectable: true,
   dates: true,
   ...(place && { step: place.step, shape: place.shape }),
   menu: (chosen, tile) =>
     offer(chosen, async () => {
-      const message = chosen.length > 1 ? `Take these ${chosen.length} out of the box?` : 'Take this out of the box?';
+      const message = chosen.length > 1 ? `Delete these ${chosen.length}?` : 'Delete this?';
       if (!(await confirmFrom(tile, { message, action: 'Delete', look, spot: 'beside' }))) return;
       grid.select(false);
       take(chosen.map(({ id }) => id));
@@ -268,6 +269,120 @@ grid = mountGrid(library, {
 const keeper = keepPlace({ name: PLACE, grid, header }, place);
 const was = place?.open ? grid.items.findIndex(({ id }) => id === place.open) : -1;
 if (was >= 0) open(was, true);
+
+// The roll at the top ---------------------------------------------------------------------------------------------------
+const top = document.querySelector<HTMLElement>('.top')!;
+const word = top.querySelector<HTMLElement>('h1')!;
+const roll = top.querySelector<HTMLElement>('.roll')!;
+const shown = [
+  'coast-01',
+  'autumn-07',
+  'night-02',
+  'coast-05',
+  'autumn-11',
+  'coast-02',
+  'night-04',
+  'coast-17',
+  'autumn-01',
+  'night-07',
+  'coast-08',
+  'autumn-06',
+  'coast-03',
+  'night-01',
+];
+const frames = shown.flatMap((id) => pictures.filter((picture) => picture.id === id));
+/** Dark enough or light enough to read on. */
+function shade(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+  const pale = (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+  return { pale, color: `color-mix(in oklab, ${hex} 76%, ${pale ? '#fff' : '#000'})` };
+}
+let dragged = false;
+const prints = frames.map((picture) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.style.aspectRatio = `${picture.width} / ${picture.height}`;
+  button.style.backgroundColor = picture.color!;
+  button.setAttribute('aria-label', `Open ${picture.alt}`);
+  button.append(Object.assign(document.createElement('img'), { src: picture.thumb, alt: '', draggable: false }));
+  button.addEventListener('click', () => {
+    if (dragged) return;
+    // It may have been filtered out or deleted.
+    const index = grid.items.findIndex(({ id }) => id === picture.id);
+    if (index < 0) return say('That one isn’t in the library now');
+    tick();
+    open(index);
+  });
+  return button;
+});
+roll.append(...prints);
+
+let middle = -1;
+function tint() {
+  const centre = roll.scrollLeft + roll.clientWidth / 2;
+  const at = prints.findIndex((print) => print.offsetLeft - roll.offsetLeft + print.offsetWidth + 4 >= centre);
+  if (at < 0 || at === middle) return;
+  if (middle >= 0) tick();
+  middle = at;
+  const { pale, color } = shade(frames[at]!.color!);
+  top.style.setProperty('--shade', color);
+  top.classList.toggle('pale', pale);
+}
+// The word is squeezed by the speed of the roll, and springs back.
+let seenAt = 0;
+let speed = 0;
+let rush = 0;
+let pull = 0;
+let frame = 0;
+let glide = 0;
+let held: { x: number; from: number } | null = null;
+function run() {
+  const now = roll.scrollLeft;
+  speed += (now - seenAt - speed) * 0.35;
+  seenAt = now;
+  const wanted = Math.max(-42, -Math.abs(speed) * 1.3);
+  pull = (pull + (wanted - rush) * 0.16) * 0.72;
+  rush += pull;
+  word.style.setProperty('--rush', rush.toFixed(1));
+  if (glide && !held) {
+    roll.scrollLeft += glide;
+    glide = Math.abs(glide) < 0.6 ? 0 : glide * 0.95;
+  }
+  tint();
+  if (held || glide || Math.abs(speed) > 0.1 || Math.abs(rush) > 0.1 || Math.abs(pull) > 0.05)
+    frame = requestAnimationFrame(run);
+  else {
+    frame = 0;
+    word.style.setProperty('--rush', '0');
+  }
+}
+const wake = () => {
+  if (reducedMotion()) return tint();
+  if (!frame) frame = requestAnimationFrame(run);
+};
+roll.addEventListener('scroll', wake, { passive: true });
+// Fingers and trackpads already scroll it. A mouse gets to drag.
+roll.addEventListener('pointerdown', (event) => {
+  dragged = false;
+  glide = 0;
+  if (event.pointerType === 'mouse' && !event.button) held = { x: event.clientX, from: roll.scrollLeft };
+});
+addEventListener('pointermove', (event) => {
+  if (!held) return;
+  if (!dragged && Math.abs(event.clientX - held.x) < 5) return;
+  dragged = true;
+  roll.classList.add('held');
+  roll.scrollLeft = held.from - (event.clientX - held.x);
+  wake();
+});
+addEventListener('pointerup', () => {
+  if (!held) return;
+  held = null;
+  roll.classList.remove('held');
+  if (dragged && !reducedMotion()) glide = Math.max(-70, Math.min(70, speed));
+  wake();
+});
+tint();
 
 // Below it --------------------------------------------------------------------------------------------------------------
 const touch = matchMedia('(pointer: coarse)').matches;

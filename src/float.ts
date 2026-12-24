@@ -17,8 +17,8 @@ const MOST = 1600;
 function drawText(element: HTMLElement, context: CanvasRenderingContext2D, scale: number) {
   const frame = element.getBoundingClientRect();
   context.fillStyle =
-    getComputedStyle(element).getPropertyValue('--sbx-float-surface').trim() ||
-    getComputedStyle(element.closest('.sbx-viewer') ?? element).backgroundColor;
+    getComputedStyle(element).getPropertyValue('--flk-float-surface').trim() ||
+    getComputedStyle(element.closest('.flk-viewer') ?? element).backgroundColor;
   context.fillRect(0, 0, frame.width * scale, frame.height * scale);
   context.textBaseline = 'middle';
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -85,7 +85,7 @@ export function createFloater(changed: () => void): Floater {
       return;
     }
     const pdf = source.querySelector('canvas');
-    if (source.classList.contains('sbx-pdf') && pdf) {
+    if (source.classList.contains('flk-pdf') && pdf) {
       // The page in the middle of the screen.
       const middle = source.getBoundingClientRect().top + source.clientHeight / 2;
       const pages = [...source.querySelectorAll('canvas')];

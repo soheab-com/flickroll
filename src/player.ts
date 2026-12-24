@@ -36,7 +36,7 @@ let quiet = true;
 const toBlob = (canvas: HTMLCanvasElement) => new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
 
 function videoPlayer(photo: Photo, changed: () => void): Player {
-  const video = make('video', 'sbx-face');
+  const video = make('video', 'flk-face');
   Object.assign(video, { src: photo.video, poster: photo.src, playsInline: true, preload: 'metadata', loop: true });
   video.muted = quiet;
   video.setAttribute('aria-label', photo.alt ?? '');
@@ -153,7 +153,7 @@ function videoPlayer(photo: Photo, changed: () => void): Player {
 }
 
 function gifPlayer(photo: Photo, changed: () => void): Player {
-  const element = make('div', 'sbx-face sbx-gif');
+  const element = make('div', 'flk-face flk-gif');
   const canvas = make('canvas');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', photo.alt ?? '');
@@ -309,27 +309,27 @@ const RATES = [0.25, 0.5, 1, 1.5, 2];
 
 /** Play, scrub, step, speed, loop, sound and more, for the video or GIF on screen. */
 export function createControls(options: { look: string; onCapture?: (blob: Blob, photo: Photo) => void }) {
-  const element = make('div', 'sbx-player');
-  const track = make('div', 'sbx-track');
+  const element = make('div', 'flk-player');
+  const track = make('div', 'flk-track');
   track.tabIndex = 0;
   track.setAttribute('role', 'slider');
   track.setAttribute('aria-label', 'Position');
   track.setAttribute('aria-valuemin', '0');
-  const strip = make('div', 'sbx-track-frames');
-  const loaded = make('div', 'sbx-track-loaded');
-  const done = make('div', 'sbx-track-done');
-  const head = make('div', 'sbx-track-head');
-  const bubble = make('div', 'sbx-track-bubble');
+  const strip = make('div', 'flk-track-frames');
+  const loaded = make('div', 'flk-track-loaded');
+  const done = make('div', 'flk-track-done');
+  const head = make('div', 'flk-track-head');
+  const bubble = make('div', 'flk-track-bubble');
   track.append(strip, loaded, done, head, bubble);
-  const row = make('div', 'sbx-player-row');
-  const time = make('span', 'sbx-player-time');
+  const row = make('div', 'flk-player-row');
+  const time = make('span', 'flk-player-time');
   let player: Player | null = null;
   let photo: Photo | null = null;
   let frame = 0;
   let scrubbing = false;
 
   const button = (icon: string, label: string, act: () => void) => {
-    const made = make('button', 'sbx-button', icon);
+    const made = make('button', 'flk-button', icon);
     made.type = 'button';
     made.setAttribute('aria-label', label);
     made.addEventListener('click', () => {
@@ -417,8 +417,8 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
     if (!player) return;
     const { duration } = player;
     const amount = duration ? clamp(player.time / duration, 0, 1) : 0;
-    track.style.setProperty('--sbx-at', String(amount));
-    track.style.setProperty('--sbx-loaded', String(clamp(player.loaded || 0, 0, 1)));
+    track.style.setProperty('--flk-at', String(amount));
+    track.style.setProperty('--flk-loaded', String(clamp(player.loaded || 0, 0, 1)));
     const precise = !player.playing || duration < 10;
     const text = player.position ?? `${clock(player.time, precise)} / ${clock(duration, false)}`;
     if (time.textContent !== text) time.textContent = text;
@@ -426,7 +426,7 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
   }
   function update() {
     if (!player) return;
-    element.classList.toggle('sbx-playing-now', player.playing);
+    element.classList.toggle('flk-playing-now', player.playing);
     set(main, player.playing ? icons.pause : icons.play, player.playing ? 'Pause' : 'Play');
     set(sound, player.muted ? icons.muted : icons.sound, player.muted ? 'Turn sound on' : 'Turn sound off');
     speed.textContent = `${player.rate}×`;
@@ -471,14 +471,14 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
     resume = player.playing;
     player.pause();
     scrubbing = true;
-    element.classList.add('sbx-scrubbing');
+    element.classList.add('flk-scrubbing');
     scrub(event);
   });
   track.addEventListener('pointermove', (event) => scrubbing && scrub(event));
   const lift = () => {
     if (!scrubbing) return;
     scrubbing = false;
-    element.classList.remove('sbx-scrubbing');
+    element.classList.remove('flk-scrubbing');
     if (resume) player?.play();
   };
   track.addEventListener('pointerup', lift);
@@ -502,7 +502,7 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
       photo = item;
       element.hidden = !next;
       strip.style.backgroundImage = item?.frames ? `url("${item.frames.src}")` : '';
-      element.classList.toggle('sbx-with-frames', Boolean(item?.frames));
+      element.classList.toggle('flk-with-frames', Boolean(item?.frames));
       update();
     },
     destroy() {

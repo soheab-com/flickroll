@@ -10,29 +10,29 @@ test('a reload comes back to the same place, filters, zoom and open picture', as
   await page.waitForTimeout(400);
   const see = () =>
     page.evaluate(() => {
-      const tile = document.elementFromPoint(195, 420)!.closest('.sbx-tile')!;
+      const tile = document.elementFromPoint(195, 420)!.closest('.flk-tile')!;
       return [tile.getAttribute('aria-label'), Math.round(tile.getBoundingClientRect().top), tile.clientWidth];
     });
   const before = await see();
   await page.reload();
   await page.waitForTimeout(600);
   expect(await see()).toEqual(before);
-  await expect(page.locator('.sbx-header p')).not.toHaveText(/items/);
+  await expect(page.locator('.flk-header p')).not.toHaveText(/items/);
 
   await page.touchscreen.tap(195, 420);
   await page.waitForTimeout(700);
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(700);
-  const title = await page.locator('.sbx-title span').innerText();
+  const title = await page.locator('.flk-title span').innerText();
   await page.reload();
-  await expect(page.locator('.sbx-title span')).toHaveText(title);
+  await expect(page.locator('.flk-title span')).toHaveText(title);
   expect(title).toMatch(/of 450/);
-  await page.locator('.sbx-close').tap();
-  await expect(page.locator('.sbx-viewer')).toHaveCount(0);
+  await page.locator('.flk-close').tap();
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
   await page.waitForTimeout(400);
   await page.reload();
   await page.waitForTimeout(500);
-  await expect(page.locator('.sbx-viewer')).toHaveCount(0);
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
 });
 
 test('the place survives turning the phone', async ({ page }) => {

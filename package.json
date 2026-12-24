@@ -1,13 +1,13 @@
 {
-  "name": "@soheab-com/shoebox",
+  "name": "@soheab-com/flickroll",
   "version": "0.1.0",
-  "description": "A photo library for the web that works like the one on your phone: a grid you pinch, swipe to select, and a viewer you can throw around. Plain TypeScript and CSS.",
+  "description": "Flick through your camera roll. A photo library for the web that works like the one on your phone: a grid you pinch, swipe to select, and a viewer you can throw around. Plain TypeScript and CSS.",
   "license": "MPL-2.0",
   "author": "Soheab",
   "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/soheab-com/shoebox.git"
+    "url": "git+https://github.com/soheab-com/flickroll.git"
   },
   "keywords": [
     "photo gallery",
@@ -36,7 +36,7 @@
       "types": "./dist/files/index.d.ts",
       "import": "./dist/files.js"
     },
-    "./shoebox.css": "./dist/shoebox.css",
+    "./flickroll.css": "./dist/flickroll.css",
     "./package.json": "./package.json"
   },
   "files": [
@@ -52,6 +52,7 @@
     "check": "tsc -p tsconfig.json",
     "demo": "node scripts/serve.mjs",
     "build:demo": "node scripts/demo.mjs",
+    "build:brand": "node brand/build.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "build": "node scripts/build.mjs",
@@ -63,8 +64,10 @@
     "@biomejs/biome": "^2.6.12",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
     "esbuild": "^0.28.2",
     "pdfjs-dist": "^6.5.438",
+    "three": "^0.188.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },

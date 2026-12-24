@@ -14,12 +14,12 @@ export async function toss(
     for (const { element } of things) element.remove();
     return;
   }
-  into.classList.add('sbx-open');
+  into.classList.add('flk-open');
   const gap = Math.min(45, 260 / things.length);
   await Promise.all(
     things.map(async ({ element, from }, i) => {
       const { borderRadius } = getComputedStyle(element);
-      element.classList.add('sbx-tossed');
+      element.classList.add('flk-tossed');
       Object.assign(element.style, {
         left: `${from.left}px`,
         top: `${from.top}px`,
@@ -56,7 +56,7 @@ export async function toss(
       element.remove();
     }),
   );
-  into.classList.remove('sbx-open');
+  into.classList.remove('flk-open');
   into.animate([{ scale: 1 }, { scale: 1.22, offset: 0.3 }, { scale: 0.93, offset: 0.65 }, { scale: 1 }], {
     duration: 320,
     easing: 'ease-out',

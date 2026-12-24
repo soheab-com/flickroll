@@ -33,13 +33,13 @@ const supported = () => typeof Highlight !== 'undefined' && 'highlights' in CSS;
  */
 export function textFile(options: TextFileOptions): (look: Look) => DocumentView {
   return (look) => {
-    const element = make('div', 'sbx-doc sbx-text');
+    const element = make('div', 'flk-doc flk-text');
     element.dataset.look = look;
     element.tabIndex = 0;
     element.setAttribute('role', 'document');
     element.setAttribute('aria-label', options.name);
-    const page = make('div', 'sbx-code');
-    page.append(Object.assign(make('p', 'sbx-doc-note'), { textContent: 'Opening…' }));
+    const page = make('div', 'flk-code');
+    page.append(Object.assign(make('p', 'flk-doc-note'), { textContent: 'Opening…' }));
     element.append(page);
     const aborter = new AbortController();
 
@@ -86,7 +86,7 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
       const lines: HTMLElement[] = [];
       let token = firstToken(starts[index * CHUNK]!);
       for (let line = index * CHUNK; line < last; line++) {
-        const row = make('div', 'sbx-line');
+        const row = make('div', 'flk-line');
         row.dataset.n = String(line + 1);
         let at = starts[line]!;
         const end = Math.min(lineEnd(line), at + LONG);
@@ -94,7 +94,7 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
         for (let i = token; i < known.length && known[i]![0] < end; i++) {
           const [from, to, kind] = known[i] as [number, number, Kind];
           if (from > at) row.append(text.slice(at, from));
-          const part = make('span', `sbx-${kind}`);
+          const part = make('span', `flk-${kind}`);
           part.textContent = text.slice(Math.max(at, from), Math.min(end, to));
           row.append(part);
           at = Math.min(end, to);
@@ -119,19 +119,19 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
           row.append(made);
         }
       });
-      const holder = make('div', 'sbx-table');
+      const holder = make('div', 'flk-table');
       holder.append(table);
       page.replaceChildren(holder);
       if (rows.length >= 2000) page.append(note('Only the first 2,000 rows are shown as a table.'));
       bar.say(`${languageName(language)}, ${rows.length.toLocaleString()} rows`);
     }
-    const note = (words: string) => Object.assign(make('p', 'sbx-doc-note'), { textContent: words });
+    const note = (words: string) => Object.assign(make('p', 'flk-doc-note'), { textContent: words });
 
     function restyle() {
-      element.style.setProperty('--sbx-size', `${SIZES[taste.size]}px`);
-      element.classList.toggle('sbx-wrap', taste.wrap);
-      element.classList.toggle('sbx-numbered', taste.numbers);
-      element.style.setProperty('--sbx-digits', String(String(starts.length).length));
+      element.style.setProperty('--flk-size', `${SIZES[taste.size]}px`);
+      element.classList.toggle('flk-wrap', taste.wrap);
+      element.classList.toggle('flk-numbered', taste.numbers);
+      element.style.setProperty('--flk-digits', String(String(starts.length).length));
     }
     function lay() {
       text = mode === 'laid' ? (layoutJson(original) ?? original) : original;
@@ -150,9 +150,9 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
       if (mode === 'table') return showTable();
       const parts: HTMLElement[] = [];
       for (let i = 0; i * CHUNK < starts.length; i++) {
-        const part = make('div', 'sbx-chunk');
+        const part = make('div', 'flk-chunk');
         part.dataset.i = String(i);
-        part.style.height = `calc(${Math.min(CHUNK, starts.length - i * CHUNK)} * 1.55 * var(--sbx-size))`;
+        part.style.height = `calc(${Math.min(CHUNK, starts.length - i * CHUNK)} * 1.55 * var(--flk-size))`;
         chunks.push({ element: part, drawn: false });
         parts.push(part);
       }
@@ -249,8 +249,8 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
       const line = place(match[0]);
       draw(Math.floor(line / CHUNK));
       const row = chunks[Math.floor(line / CHUNK)]!.element.children[line % CHUNK] as HTMLElement;
-      for (const old of page.querySelectorAll('.sbx-line-now')) old.classList.remove('sbx-line-now');
-      row.classList.add('sbx-line-now');
+      for (const old of page.querySelectorAll('.flk-line-now')) old.classList.remove('flk-line-now');
+      row.classList.add('flk-line-now');
       const made = range(...match);
       if (painted && made) {
         painted.now.clear();
@@ -420,15 +420,15 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
       show() {
         start();
         if (!painted) return;
-        CSS.highlights.set('sbx-found', painted.all);
-        CSS.highlights.set('sbx-found-now', painted.now);
+        CSS.highlights.set('flk-found', painted.all);
+        CSS.highlights.set('flk-found-now', painted.now);
       },
       destroy() {
         aborter.abort();
         watcher?.disconnect();
-        if (painted && CSS.highlights.get('sbx-found') === painted.all) {
-          CSS.highlights.delete('sbx-found');
-          CSS.highlights.delete('sbx-found-now');
+        if (painted && CSS.highlights.get('flk-found') === painted.all) {
+          CSS.highlights.delete('flk-found');
+          CSS.highlights.delete('flk-found-now');
         }
       },
     };

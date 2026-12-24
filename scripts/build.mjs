@@ -16,5 +16,5 @@ await build({
   sourcemap: true,
   outdir: 'dist',
 });
-await build({ entryPoints: ['src/shoebox.css'], minify: true, outdir: 'dist' });
+await build({ entryPoints: ['src/flickroll.css'], minify: true, outdir: 'dist' });
 execFileSync('npx', ['tsc', '-p', 'tsconfig.build.json'], { stdio: 'inherit' });

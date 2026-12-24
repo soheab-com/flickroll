@@ -53,7 +53,7 @@ export function openMenu(
   const again = open?.anchor === anchor;
   open?.close();
   if (again) return;
-  const menu = make('div', 'sbx-menu');
+  const menu = make('div', 'flk-menu');
   menu.dataset.look = look;
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-label', label);
@@ -65,16 +65,16 @@ export function openMenu(
     const { scrollTop } = menu;
     menu.replaceChildren(
       ...sections().map(({ title, note, many, choices }) => {
-        const group = make('div', 'sbx-menu-group');
+        const group = make('div', 'flk-menu-group');
         group.setAttribute('role', 'group');
         if (title) {
           group.setAttribute('aria-label', title);
-          group.append(Object.assign(make('div', 'sbx-menu-title'), { textContent: title }));
+          group.append(Object.assign(make('div', 'flk-menu-title'), { textContent: title }));
         }
-        if (note) group.append(Object.assign(make('p', 'sbx-menu-note'), { textContent: note }));
+        if (note) group.append(Object.assign(make('p', 'flk-menu-note'), { textContent: note }));
         const marked = choices.some((choice) => choice.on !== undefined);
         for (const choice of choices) {
-          const item = make('button', 'sbx-menu-item');
+          const item = make('button', 'flk-menu-item');
           item.type = 'button';
           item.disabled = Boolean(choice.disabled);
           if (choice.on === undefined) item.setAttribute('role', 'menuitem');
@@ -82,17 +82,17 @@ export function openMenu(
             item.setAttribute('role', many ? 'menuitemcheckbox' : 'menuitemradio');
             item.setAttribute('aria-checked', String(choice.on));
           }
-          if (choice.danger) item.classList.add('sbx-danger');
-          if (marked) item.append(make('span', 'sbx-menu-check', icons.check));
+          if (choice.danger) item.classList.add('flk-danger');
+          if (marked) item.append(make('span', 'flk-menu-check', icons.check));
           if (choice.color) {
-            const swatch = make('span', 'sbx-swatch');
+            const swatch = make('span', 'flk-swatch');
             swatch.style.background = choice.color;
             item.append(swatch);
           }
-          if (choice.icon) item.append(make('span', 'sbx-menu-icon', choice.icon));
-          item.append(Object.assign(make('span', 'sbx-menu-label'), { textContent: choice.label }));
+          if (choice.icon) item.append(make('span', 'flk-menu-icon', choice.icon));
+          item.append(Object.assign(make('span', 'flk-menu-label'), { textContent: choice.label }));
           if (choice.detail)
-            item.append(Object.assign(make('span', 'sbx-menu-detail'), { textContent: choice.detail }));
+            item.append(Object.assign(make('span', 'flk-menu-detail'), { textContent: choice.detail }));
           item.addEventListener('click', () => {
             tick(choice.danger ? 'medium' : 'light');
             const done = choice.pick();
@@ -141,7 +141,7 @@ export function openMenu(
     away.abort();
     open = null;
     anchor.setAttribute('aria-expanded', 'false');
-    menu.classList.remove('sbx-shown');
+    menu.classList.remove('flk-shown');
     menu.inert = true;
     setTimeout(() => menu.remove(), 240);
     if (focus) anchor.focus();
@@ -150,7 +150,7 @@ export function openMenu(
   draw();
   document.body.append(menu);
   place();
-  requestAnimationFrame(() => menu.classList.add('sbx-shown'));
+  requestAnimationFrame(() => menu.classList.add('flk-shown'));
   anchor.setAttribute('aria-expanded', 'true');
   open = { anchor, element: menu, close, draw };
 
@@ -244,12 +244,12 @@ export function aimMenu(x: number, y: number, play: () => unknown = tick): boole
   open.from ??= { x, y };
   if (!open.slid && Math.hypot(x - open.from.x, y - open.from.y) < SLIDE) return false;
   open.slid = true;
-  const under = document.elementFromPoint(x, y)?.closest<HTMLButtonElement>('.sbx-menu-item:not(:disabled)');
+  const under = document.elementFromPoint(x, y)?.closest<HTMLButtonElement>('.flk-menu-item:not(:disabled)');
   const item = under && open.element.contains(under) ? under : null;
-  const before = open.element.querySelector('.sbx-aimed');
+  const before = open.element.querySelector('.flk-aimed');
   if (item === before) return Boolean(item);
-  before?.classList.remove('sbx-aimed');
-  item?.classList.add('sbx-aimed');
+  before?.classList.remove('flk-aimed');
+  item?.classList.add('flk-aimed');
   if (item) play();
   return Boolean(item);
 }
@@ -277,7 +277,7 @@ export function pickAimed(): boolean {
   if (!open) return false;
   ignoreLift();
   if (!open.slid) return false;
-  const item = open.element.querySelector<HTMLElement>('.sbx-aimed');
+  const item = open.element.querySelector<HTMLElement>('.flk-aimed');
   // The next finger starts over, in a menu that stays open.
   open.slid = false;
   open.from = undefined;
@@ -285,7 +285,7 @@ export function pickAimed(): boolean {
     open.close();
     return false;
   }
-  item.classList.remove('sbx-aimed');
+  item.classList.remove('flk-aimed');
   item.click();
   return true;
 }

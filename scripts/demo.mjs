@@ -14,7 +14,17 @@ await build({
   minify: true,
   outdir: out,
 });
-await build({ entryPoints: ['src/shoebox.css'], minify: true, outdir: out });
-for (const name of ['index.html', 'look.js', 'demo.css', 'photos', 'fonts', 'files'])
+await build({ entryPoints: ['src/flickroll.css'], minify: true, outdir: out });
+for (const name of [
+  'index.html',
+  'look.js',
+  'demo.css',
+  'photos',
+  'fonts',
+  'files',
+  'icon.svg',
+  'icon-180.png',
+  'social.jpg',
+])
   cpSync(`demo/${name}`, `${out}/${name}`, { recursive: true });
 cpSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', `${out}/pdf.worker.js`);

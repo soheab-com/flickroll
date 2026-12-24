@@ -19,7 +19,7 @@ export const icons = {
   check: drawing('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   /** A bin whose lid opens while something falls into it. */
   bin: drawing(
-    '<g class="sbx-lid"><path d="M4 6.500h16"/><path d="M9 6.500V5a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 5v1.500"/></g><path d="m6 6.500.8 12a2 2 0 0 0 2 1.900h6.400a2 2 0 0 0 2-1.900l.8-12M10 11v5M14 11v5"/>',
+    '<g class="flk-lid"><path d="M4 6.500h16"/><path d="M9 6.500V5a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 5v1.500"/></g><path d="m6 6.500.8 12a2 2 0 0 0 2 1.900h6.400a2 2 0 0 0 2-1.900l.8-12M10 11v5M14 11v5"/>',
   ),
   heart: drawing(
     '<path d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.400 12 20 12 20z"/>',

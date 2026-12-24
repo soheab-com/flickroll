@@ -50,11 +50,11 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   let status: string | null = null;
   let seen: readonly T[] = [];
 
-  const element = make('header', 'sbx-header');
-  element.dataset.shoeboxFixed = 'sticky';
+  const element = make('header', 'flk-header');
+  element.dataset.flickrollFixed = 'sticky';
   element.dataset.look = look;
-  const line = make('div', 'sbx-header-line');
-  const names = make('div', 'sbx-header-names');
+  const line = make('div', 'flk-header-line');
+  const names = make('div', 'flk-header-names');
   // A tap on the title goes back to the top, like on a phone.
   names.addEventListener('click', () => {
     if (scroller.scrollTop > 1) tick();
@@ -65,7 +65,7 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   detail.setAttribute('role', 'status');
   names.append(title, detail);
   line.append(names);
-  const below = make('div', 'sbx-header-below');
+  const below = make('div', 'flk-header-below');
 
   const sorted = (items: T[]) => (sort ? items.toSorted(sort.compare) : items);
   const bar = createFilterBar({
@@ -83,7 +83,7 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   total = bar.result.length;
   if (sorts.length || options.menu) {
     // It's about how the pictures lie rather than which ones, so it comes before the filters, without a label.
-    const order = make('button', 'sbx-chip sbx-chip-sort', icons.updown);
+    const order = make('button', 'flk-chip flk-chip-sort', icons.updown);
     order.type = 'button';
     order.setAttribute('aria-label', 'Sort and view');
     order.setAttribute('aria-haspopup', 'menu');
@@ -124,7 +124,7 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     paintEdges();
   }
   function paintEdges() {
-    const over = element.classList.contains('sbx-over');
+    const over = element.classList.contains('flk-over');
     const colors = seen.flatMap(({ color }) => (color ? [color] : []));
     const top = over && style !== 'plain' ? mixColors(colors.slice(0, 4)) : null;
     const bottom = style === 'color' ? mixColors(colors.slice(-4)) : null;
@@ -148,17 +148,17 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     }
     last = y;
     const over = y > 8;
-    element.classList.toggle('sbx-over', over);
-    if (!over) element.classList.remove('sbx-tucked');
+    element.classList.toggle('flk-over', over);
+    if (!over) element.classList.remove('flk-tucked');
     else if (down && y - turned > 24) {
-      if (!element.classList.contains('sbx-tucked')) closeMenu();
-      element.classList.add('sbx-tucked');
-    } else if (!down && turned - y > 24) element.classList.remove('sbx-tucked');
+      if (!element.classList.contains('flk-tucked')) closeMenu();
+      element.classList.add('flk-tucked');
+    } else if (!down && turned - y > 24) element.classList.remove('flk-tucked');
     say();
     shade();
   }
   function say() {
-    const dates = element.classList.contains('sbx-over')
+    const dates = element.classList.contains('flk-over')
       ? seen.flatMap(({ date }) => (date ? [date.getTime()] : []))
       : [];
     const text =
@@ -169,15 +169,15 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   function shade() {
     let light = false;
     const colors = seen.slice(0, 5).flatMap(({ color }) => (/^#[0-9a-f]{6}$/i.test(color ?? '') ? [color!] : []));
-    if (element.classList.contains('sbx-over') && colors.length) {
+    if (element.classList.contains('flk-over') && colors.length) {
       const bright = colors.reduce((sum, hex) => {
         const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
         return sum + (0.299 * r! + 0.587 * g! + 0.114 * b!) / 255;
       }, 0);
       // Changing takes more than staying, so it doesn't flicker around the middle.
-      light = bright / colors.length < (element.classList.contains('sbx-light') ? 0.62 : 0.54);
+      light = bright / colors.length < (element.classList.contains('flk-light') ? 0.62 : 0.54);
     }
-    element.classList.toggle('sbx-light', light);
+    element.classList.toggle('flk-light', light);
     paintEdges();
   }
   (scroller === document.scrollingElement ? document : scroller).addEventListener('scroll', follow, {

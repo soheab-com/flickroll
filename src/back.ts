@@ -28,27 +28,27 @@ export interface BackGesture {
 
 /** Android's back arrow: a bubble that grows from the edge and pops when letting go would go back. */
 export function createArrow(host: HTMLElement = document.body) {
-  const element = make('div', 'sbx-arrow', icons.arrow);
+  const element = make('div', 'flk-arrow', icons.arrow);
   element.setAttribute('aria-hidden', 'true');
   let armed = false;
   return {
     show(side: 'left' | 'right', y: number, pulled: number, ready: boolean) {
       if (!element.isConnected) host.append(element);
       element.dataset.side = side;
-      element.style.setProperty('--sbx-arrow-y', `${y}px`);
-      element.style.setProperty('--sbx-arrow-pull', String(clamp(pulled / 72, 0, 1)));
-      element.classList.add('sbx-shown');
+      element.style.setProperty('--flk-arrow-y', `${y}px`);
+      element.style.setProperty('--flk-arrow-pull', String(clamp(pulled / 72, 0, 1)));
+      element.classList.add('flk-shown');
       if (ready !== armed) {
         armed = ready;
-        element.classList.toggle('sbx-armed', ready);
+        element.classList.toggle('flk-armed', ready);
         if (ready) tick('medium');
       }
     },
     hide() {
       armed = false;
-      element.classList.remove('sbx-shown', 'sbx-armed');
+      element.classList.remove('flk-shown', 'flk-armed');
       setTimeout(() => {
-        if (!element.classList.contains('sbx-shown')) element.remove();
+        if (!element.classList.contains('flk-shown')) element.remove();
       }, 200);
     },
   };
@@ -66,16 +66,16 @@ export function snapshot(page: HTMLElement): HTMLElement {
     element.scrollLeft ? [[to[i]!, element.scrollLeft] as const] : [],
   );
   copy.style.cssText += `;position:absolute;left:${frame.left}px;top:${frame.top}px;width:${frame.width}px;margin:0;transform:none`;
-  const holder = make('div', 'sbx-snapshot');
+  const holder = make('div', 'flk-snapshot');
   holder.inert = true;
   holder.append(copy);
   // Fixed and sticky parts lose their hold in a copy, so they are put back where they were on screen.
   const held = [...from].flatMap((element, i) => {
-    if (!element.matches('[data-shoebox-fixed]')) return [];
+    if (!element.matches('[data-flickroll-fixed]')) return [];
     const { left, top } = element.getBoundingClientRect();
     return [{ element: to[i]!, left, top }];
   });
-  holder.addEventListener('shoebox:shown', () => {
+  holder.addEventListener('flickroll:shown', () => {
     for (const { element, left, top } of held) {
       element.style.translate = '';
       const now = element.getBoundingClientRect();
@@ -151,30 +151,30 @@ export function mountBackGesture(options: BackOptions): BackGesture {
     const frame = page.getBoundingClientRect();
     top = -frame.top;
     height = frame.height;
-    layer = make('div', 'sbx-behind');
-    shade = make('div', 'sbx-shade');
+    layer = make('div', 'flk-behind');
+    shade = make('div', 'flk-shade');
     layer.append(preview);
     document.body.append(layer);
     layer.after(shade);
-    preview.dispatchEvent(new Event('shoebox:shown'));
-    page.classList.add('sbx-leaving');
+    preview.dispatchEvent(new Event('flickroll:shown'));
+    page.classList.add('flk-leaving');
     // A page that sticks out sideways would make phones zoom out to fit it.
-    document.documentElement.classList.add('sbx-going-back');
+    document.documentElement.classList.add('flk-going-back');
     // Things that are fixed to the screen would jump once their page moves, so they get the scroll position.
-    page.style.setProperty('--sbx-scrolled', `${top}px`);
+    page.style.setProperty('--flk-scrolled', `${top}px`);
     page.style.transformOrigin = `50% ${top + innerHeight / 2}px`;
     if (style === 'predictive') arrow = createArrow();
     return true;
   }
 
   function release() {
-    page.classList.remove('sbx-leaving');
-    for (const name of ['transform', 'clip-path', 'opacity', 'transform-origin', '--sbx-scrolled'])
+    page.classList.remove('flk-leaving');
+    for (const name of ['transform', 'clip-path', 'opacity', 'transform-origin', '--flk-scrolled'])
       page.style.removeProperty(name);
   }
   function clean() {
     release();
-    document.documentElement.classList.remove('sbx-going-back');
+    document.documentElement.classList.remove('flk-going-back');
     layer?.remove();
     shade?.remove();
     layer = shade = null;
@@ -189,7 +189,7 @@ export function mountBackGesture(options: BackOptions): BackGesture {
     const slide = style === 'slide';
     move.to({ p: 1, gone: slide ? 0 : 1 }, slide ? { p: speed } : {}, async () => {
       // The picture of the previous page covers the screen while the real one takes its place underneath.
-      layer?.classList.add('sbx-covering');
+      layer?.classList.add('flk-covering');
       release();
       try {
         await options.onBack();
@@ -209,7 +209,7 @@ export function mountBackGesture(options: BackOptions): BackGesture {
       if (touch.clientX < guard || touch.clientX > innerWidth - guard) return;
       const target = event.target as Element;
       if (options.enabled?.(target) === false) return;
-      if (target.closest('input, textarea, select, [contenteditable], [data-shoebox-no-back]')) return;
+      if (target.closest('input, textarea, select, [contenteditable], [data-flickroll-no-back]')) return;
       start = { x: touch.clientX, y: touch.clientY, target };
       tracker = createTracker();
     },

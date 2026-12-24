@@ -11,9 +11,9 @@ const ROOM = 9;
  * the next the strip moves with it. Only the frames near the middle exist.
  */
 export function createFilm(all: readonly Photo[], pick: (index: number, scrubbing: boolean) => void) {
-  const element = make('div', 'sbx-strip');
+  const element = make('div', 'flk-strip');
   element.setAttribute('aria-hidden', 'true');
-  const film = make('div', 'sbx-film');
+  const film = make('div', 'flk-film');
   element.append(film);
   const frames = new Map<number, HTMLElement>();
   let items = all;
@@ -55,7 +55,7 @@ export function createFilm(all: readonly Photo[], pick: (index: number, scrubbin
       let frame = frames.get(index);
       if (!frame) {
         const item = items[index]!;
-        frame = make('div', 'sbx-frame');
+        frame = make('div', 'flk-frame');
         frame.dataset.index = String(index);
         if (item.color) frame.style.backgroundColor = item.color;
         if (!item.render) {
@@ -142,7 +142,7 @@ export function createFilm(all: readonly Photo[], pick: (index: number, scrubbin
     { passive: true },
   );
   element.addEventListener('click', (event) => {
-    const frame = (event.target as Element).closest<HTMLElement>('.sbx-frame');
+    const frame = (event.target as Element).closest<HTMLElement>('.flk-frame');
     if (frame) pick(Number(frame.dataset.index), false);
   });
 

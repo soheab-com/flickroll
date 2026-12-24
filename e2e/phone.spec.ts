@@ -16,10 +16,10 @@ test('on an iPhone a tap that does something flips a hidden switch once, and sti
   await page.goto('/examples/?header');
   await page.getByText('Album 2', { exact: true }).tap();
   await page.getByRole('button', { name: 'Even' }).tap();
-  await expect(page.locator('.sbx-header p')).toHaveText('120 items');
+  await expect(page.locator('.flk-header p')).toHaveText('120 items');
   expect(await flips()).toHaveLength(1);
-  await page.locator('.sbx-tile').nth(1).tap();
-  await expect(page.locator('.sbx-viewer')).toHaveCount(1);
+  await page.locator('.flk-tile').nth(1).tap();
+  await expect(page.locator('.flk-viewer')).toHaveCount(1);
   await page.waitForTimeout(700);
   // Opening it is a tick too.
   expect(await flips()).toHaveLength(2);
@@ -38,7 +38,7 @@ test('nothing in the header touches the edge, unless its colour is wanted', asyn
   const start = await theme();
   await page.mouse.wheel(0, 900);
   await page.waitForTimeout(400);
-  expect((await page.locator('.sbx-header').boundingBox())!.y).toBe(12);
+  expect((await page.locator('.flk-header').boundingBox())!.y).toBe(12);
   expect(await theme()).toMatch(/^rgb/);
   await page.mouse.wheel(0, -2000);
   await page.waitForTimeout(400);
@@ -52,14 +52,14 @@ test('scrubbing works the same with the switch for ticks under the finger', asyn
   });
   await page.goto('/examples/?gif');
   await page.getByText('Album 2', { exact: true }).tap();
-  await page.locator('.sbx-tile').first().tap();
-  await expect(page.locator('.sbx-player-time')).toHaveText(/of 12/);
+  await page.locator('.flk-tile').first().tap();
+  await expect(page.locator('.flk-player-time')).toHaveText(/of 12/);
   // The controls can be touched once it has opened.
-  await expect(page.locator('.sbx-viewer')).not.toHaveClass(/sbx-moving/);
+  await expect(page.locator('.flk-viewer')).not.toHaveClass(/flk-moving/);
   const finger = await touch(page);
-  const track = (await page.locator('.sbx-track').boundingBox())!;
+  const track = (await page.locator('.flk-track').boundingBox())!;
   const y = track.y + track.height / 2;
-  const cover = page.locator('.sbx-track input');
+  const cover = page.locator('.flk-track input');
   const place = () => cover.evaluate((element) => element.style.left);
   await finger.down([track.x + 10, y]);
   const seen = new Set([await place()]);
@@ -69,8 +69,8 @@ test('scrubbing works the same with the switch for ticks under the finger', asyn
     seen.add(await place());
   }
   await finger.up();
-  await expect(page.locator('.sbx-player-time')).toHaveText('12 of 12');
-  await expect(page.locator('.sbx-title span')).toHaveText('1 of 240');
+  await expect(page.locator('.flk-player-time')).toHaveText('12 of 12');
+  await expect(page.locator('.flk-title span')).toHaveText('1 of 240');
   // Both halves have been under the finger.
   expect(seen.size).toBe(2);
 });
@@ -84,11 +84,11 @@ test('swiping ticks where letting go starts to turn the page, and everything und
   });
   await page.goto('/examples/?gif');
   await page.getByText('Album 2', { exact: true }).tap();
-  await page.locator('.sbx-tile').first().tap();
-  await expect(page.locator('.sbx-viewer')).not.toHaveClass(/sbx-moving/);
+  await page.locator('.flk-tile').first().tap();
+  await expect(page.locator('.flk-viewer')).not.toHaveClass(/flk-moving/);
   const finger = await touch(page);
-  const title = page.locator('.sbx-title span');
-  const cover = page.locator('.sbx-stage > div > input');
+  const title = page.locator('.flk-title span');
+  const cover = page.locator('.flk-stage > div > input');
   const place = () => cover.evaluate((element) => element.style.left);
 
   await finger.down([330, 400]);
@@ -108,18 +108,18 @@ test('swiping ticks where letting go starts to turn the page, and everything und
 
   // The big play button lies under the switch.
   await page.waitForTimeout(500);
-  await page.locator('.sbx-player button').first().tap();
-  await expect(page.locator('.sbx-viewer')).not.toHaveClass(/sbx-playing/);
-  const play = (await page.locator('.sbx-current .sbx-play').boundingBox())!;
+  await page.locator('.flk-player button').first().tap();
+  await expect(page.locator('.flk-viewer')).not.toHaveClass(/flk-playing/);
+  const play = (await page.locator('.flk-current .flk-play').boundingBox())!;
   await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
-  await expect(page.locator('.sbx-current.sbx-playing, .sbx-current .sbx-playing, .sbx-playing')).not.toHaveCount(0);
+  await expect(page.locator('.flk-current.flk-playing, .flk-current .flk-playing, .flk-playing')).not.toHaveCount(0);
 
   await finger.swipe([330, 400], [70, 400]);
   await expect(title).toHaveText('2 of 240');
   await page.waitForTimeout(500);
   await page.touchscreen.tap(195, 400);
   await page.touchscreen.tap(195, 400);
-  await expect(page.locator('.sbx-viewer')).toHaveClass(/sbx-bare/);
+  await expect(page.locator('.flk-viewer')).toHaveClass(/flk-bare/);
 });
 
 test('a link that ticks on an iPhone is still followed, once', async ({ page }) => {
@@ -160,10 +160,10 @@ test('holding a picture and sliding through its menu ticks, and the page stays p
   await page.evaluate(() => scrollTo(0, 200));
   await page.waitForTimeout(400);
   const finger = await touch(page);
-  const tile = page.locator('.sbx-tile[data-index="7"]');
+  const tile = page.locator('.flk-tile[data-index="7"]');
   const box = (await tile.boundingBox())!;
   const from = [box.x + box.width / 2, box.y + box.height / 2] as const;
-  const left = () => tile.locator('.sbx-press').evaluate((element) => Number.parseFloat(element.style.left));
+  const left = () => tile.locator('.flk-press').evaluate((element) => Number.parseFloat(element.style.left));
   await finger.down(from);
   const start = await left();
   await page.waitForTimeout(700);
@@ -177,14 +177,14 @@ test('holding a picture and sliding through its menu ticks, and the page stays p
   expect(await page.evaluate(() => scrollY)).toBe(200);
   await finger.up();
   await expect(page).toHaveTitle('p8');
-  await expect(page.locator('.sbx-viewer')).toHaveCount(0);
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
   await page.waitForTimeout(400);
 
   // A swipe still scrolls, and the switches stay.
   await finger.swipe([200, 600], [200, 300]);
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(350);
-  await expect(page.locator('.sbx-press')).not.toHaveCount(0);
+  await expect(page.locator('.flk-press')).not.toHaveCount(0);
 });
 
 test('pictures drop their switches when those keep the page from scrolling', async ({ page }) => {
@@ -194,11 +194,11 @@ test('pictures drop their switches when those keep the page from scrolling', asy
   });
   await page.goto('/examples/?menu');
   await page.getByText('Album 2', { exact: true }).tap();
-  await expect(page.locator('.sbx-press')).not.toHaveCount(0);
-  await page.addStyleTag({ content: '.sbx-press { touch-action: none !important; }' });
+  await expect(page.locator('.flk-press')).not.toHaveCount(0);
+  await page.addStyleTag({ content: '.flk-press { touch-action: none !important; }' });
   const finger = await touch(page);
   await finger.swipe([200, 600], [200, 300], 8, 10);
-  await expect(page.locator('.sbx-press')).toHaveCount(0);
+  await expect(page.locator('.flk-press')).toHaveCount(0);
   await finger.swipe([200, 600], [200, 300]);
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(100);

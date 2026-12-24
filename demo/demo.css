@@ -3,10 +3,9 @@
 :root {
   color-scheme: light dark;
   --surface: light-dark(#fff, #000); --ink: light-dark(#161616, #f5f5f5); --soft: light-dark(#5f5f63, #a3a3a8);
-  --lid: #ffb300; --lip: #e09400; --on-lid: #231500;
   --pad: clamp(16px, 4vw, 48px);
-  --sbx-surface: var(--surface); --sbx-ink: var(--ink); --sbx-pad: 16px;
-  --sbx-accent: light-dark(#8a5a00, #ffc23d); --sbx-on-accent: light-dark(#fff, #231500);
+  --flk-surface: var(--surface); --flk-ink: var(--ink); --flk-pad: 16px;
+  --flk-accent: light-dark(#0a6cdb, #58a6ff); --flk-on-accent: light-dark(#fff, #04162b);
 }
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
@@ -16,15 +15,24 @@ html { background: var(--surface); -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--surface); color: var(--ink); font: 400 17px/1.45 'Instrument Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; touch-action: pan-x pan-y; }
 h1, h2, p, dl, dd { margin: 0; }
 
-.lid { container-type: inline-size; padding: calc(env(safe-area-inset-top, 0px) + 20px) var(--pad) 26px; background: var(--lid); color: var(--on-lid); border-bottom: 14px solid var(--lip); }
-.lid h1 { font: 800 14cqi/.95 Anybody, sans-serif; font-stretch: 150%; letter-spacing: -.045em; margin-left: -.04em; white-space: nowrap; }
-.intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px 48px; margin-top: 18px; }
-.intro p { flex: 1 1 300px; max-width: 46ch; font-size: clamp(18px, 1.6vw, 21px); font-weight: 500; line-height: 1.35; text-wrap: pretty; }
+/* The top takes the colour of the picture in the middle of the roll. */
+.top { --on: #fff; container-type: inline-size; overflow: clip; padding: calc(env(safe-area-inset-top, 0px) + 22px) 0 28px; background: var(--shade, #2f6365); color: var(--on); transition: background-color .5s, color .3s; }
+.top.pale { --on: #131313; }
+.top h1 { padding-left: var(--pad); font: 800 17.4cqi/.95 Anybody, sans-serif; font-stretch: calc(126% + 1.5% * var(--rush, 0)); letter-spacing: calc(-.045em - .0012em * var(--rush, 0)); white-space: nowrap; user-select: none; -webkit-user-select: none; }
+.roll { display: flex; gap: 8px; margin-top: 18px; padding: 0 var(--pad); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x pan-y; cursor: grab; }
+.roll::-webkit-scrollbar { display: none; }
+.roll.held { cursor: grabbing; }
+.roll button { flex: none; height: clamp(150px, min(30vh, 46vw), 300px); padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: rgb(0 0 0 / .2); cursor: inherit; }
+.roll img { display: block; height: 100%; width: 100%; object-fit: cover; -webkit-user-drag: none; pointer-events: none; }
+.intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px 48px; margin-top: 22px; padding: 0 var(--pad); }
+.line { flex: 1 1 300px; max-width: 48ch; }
+.intro .tag { margin-bottom: 6px; font-size: clamp(24px, 2.6vw, 34px); font-weight: 650; line-height: 1.15; letter-spacing: -.015em; }
+.intro p { font-size: clamp(18px, 1.6vw, 21px); font-weight: 500; line-height: 1.35; text-wrap: pretty; }
 .choices { display: flex; flex-wrap: wrap; gap: 10px; }
-.seg { display: flex; padding: 3px; border-radius: 24px; background: rgb(35 21 0 / .13); }
+.seg { display: flex; padding: 3px; border-radius: 24px; background: color-mix(in srgb, var(--on) 17%, transparent); }
 .seg button { min-height: 42px; padding: 0 16px; border: 0; border-radius: 21px; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
-.seg button[aria-pressed=true] { background: var(--on-lid); color: var(--lid); }
-.seg button:focus-visible { outline: 2px solid var(--on-lid); outline-offset: 2px; }
+.seg button[aria-pressed=true] { background: var(--on); color: var(--shade, #2f6365); }
+.top button:focus-visible { outline: 3px solid var(--on); outline-offset: 2px; } .roll button:focus-visible { outline-offset: -5px; }
 
 #library { min-height: 100svh; }
 .loved { display: block; width: 18px; height: 18px; color: #fff; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }

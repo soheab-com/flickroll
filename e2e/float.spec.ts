@@ -40,7 +40,7 @@ const colours = (page: import('@playwright/test').Page) =>
 test('a picture floats, and follows to the next one', async ({ page }) => {
   await page.goto('/examples/');
   await page.getByText('Album 2', { exact: true }).tap();
-  await page.locator('.sbx-tile').nth(2).tap();
+  await page.locator('.flk-tile').nth(2).tap();
   await page.waitForTimeout(600);
   expect(await float(page)).toBe(true);
   await page.waitForTimeout(700);
@@ -49,7 +49,7 @@ test('a picture floats, and follows to the next one', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(1300);
   expect((await colours(page)).middle).not.toEqual(first.middle);
-  await page.locator('.sbx-close').tap();
+  await page.locator('.flk-close').tap();
   await expect.poll(() => page.evaluate(() => document.pictureInPictureElement === null)).toBe(true);
   await expect(page.locator('video')).toHaveCount(0);
 });
@@ -57,8 +57,8 @@ test('a picture floats, and follows to the next one', async ({ page }) => {
 test('a file floats as it is on screen', async ({ page }) => {
   await page.goto('/examples/?files');
   await page.getByText('Album 2', { exact: true }).tap();
-  await page.locator('.sbx-tile').first().tap();
-  await expect(page.locator('.sbx-current .sbx-line').first()).toBeVisible();
+  await page.locator('.flk-tile').first().tap();
+  await expect(page.locator('.flk-current .flk-line').first()).toBeVisible();
   expect(await float(page)).toBe(true);
   await page.waitForTimeout(700);
   expect((await colours(page)).count).toBeGreaterThan(4);
@@ -67,7 +67,7 @@ test('a file floats as it is on screen', async ({ page }) => {
 test('the menu shows how picture in picture turned out', async ({ page }) => {
   await page.goto('/examples/?video');
   await page.getByText('Album 2', { exact: true }).tap();
-  await page.locator('.sbx-tile').first().tap();
+  await page.locator('.flk-tile').first().tap();
   await page.waitForTimeout(600);
   const more = page.getByRole('button', { name: 'More' });
   const item = page.getByRole('menuitemcheckbox', { name: 'Picture in picture' });

@@ -14,13 +14,13 @@ for (const look of ['glass', 'material']) {
       const finger = await touch(page);
       await finger.down([150, 500]);
       await finger.move([[150, 500]], [[260, 505]]);
-      await expect(page.locator('.sbx-behind')).toContainText('Album 7');
-      if (look === 'material') await expect(page.locator('.sbx-arrow.sbx-armed')).toBeVisible();
+      await expect(page.locator('.flk-behind')).toContainText('Album 7');
+      if (look === 'material') await expect(page.locator('.flk-arrow.flk-armed')).toBeVisible();
       await page.screenshot({ path: `test-results/back-${look}.png` });
       await finger.move([[260, 505]], [[370, 505]]);
       await finger.up();
       await expect(page.getByRole('heading', { name: 'Albums' })).toBeAttached();
-      await expect(page.locator('.sbx-behind, .sbx-shade')).toHaveCount(0);
+      await expect(page.locator('.flk-behind, .flk-shade')).toHaveCount(0);
       expect(await page.evaluate(() => scrollY)).toBe(300);
       expect(await page.locator('#page').getAttribute('style')).toBeFalsy();
     });
@@ -52,8 +52,8 @@ for (const look of ['glass', 'material']) {
       await finger.swipe([150, 500], [195, 500], 10, 30);
       await page.waitForTimeout(900);
       await expect(page.getByRole('heading', { name: 'Album 7' })).toBeVisible();
-      await expect(page.locator('.sbx-behind, .sbx-shade, .sbx-arrow')).toHaveCount(0);
-      await expect(page.locator('.sbx-viewer')).toHaveCount(0);
+      await expect(page.locator('.flk-behind, .flk-shade, .flk-arrow')).toHaveCount(0);
+      await expect(page.locator('.flk-viewer')).toHaveCount(0);
     });
 
     test('scrolling, selecting and sideways rows are left alone', async ({ page }) => {
@@ -64,8 +64,8 @@ for (const look of ['glass', 'material']) {
       await page.evaluate(() => scrollTo(0, 0));
       await page.getByText('Select').tap();
       await finger.swipe([60, 400], [330, 400]);
-      await expect(page.locator('.sbx-behind')).toHaveCount(0);
-      await expect(page.locator('.sbx-tile[aria-pressed=true]').first()).toBeVisible();
+      await expect(page.locator('.flk-behind')).toHaveCount(0);
+      await expect(page.locator('.flk-tile[aria-pressed=true]').first()).toBeVisible();
     });
   });
 }

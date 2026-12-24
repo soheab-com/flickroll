@@ -27,7 +27,7 @@ export interface Photo {
   /** Frames of the video or GIF side by side in one picture, shown behind the scrubber. */
   frames?: { src: string };
   /**
-   * Show a document in the viewer, such as `textFile()` or `pdfFile()` from `@soheab-com/shoebox/files`. Called when
+   * Show a document in the viewer, such as `textFile()` or `pdfFile()` from `@soheab-com/flickroll/files`. Called when
    * the item is near, so nothing is loaded before that. Give it a `render` for the grid.
    */
   document?: (look: Look) => DocumentView;

@@ -6,35 +6,35 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('works with only the keyboard', async ({ page }) => {
-  await page.locator('.sbx-tile[data-index="0"]').focus();
+  await page.locator('.flk-tile[data-index="0"]').focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  const title = page.locator('.sbx-title span');
+  const title = page.locator('.flk-title span');
   const first = await title.innerText();
   await page.keyboard.press('ArrowRight');
   await expect(title).not.toHaveText(first);
   await page.waitForTimeout(500);
   await page.keyboard.press('Escape');
-  await expect(page.locator('.sbx-viewer')).toHaveCount(0);
-  await expect(page.locator('.sbx-tile:focus')).toHaveCount(1);
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
+  await expect(page.locator('.flk-tile:focus')).toHaveCount(1);
 });
 
 test('mouse: box, Shift, and the wheel with Ctrl', async ({ page }) => {
   await page.mouse.move(100, 200);
   await page.mouse.down();
   await page.mouse.move(700, 500, { steps: 8 });
-  await expect(page.locator('.sbx-marquee')).toBeVisible();
+  await expect(page.locator('.flk-marquee')).toBeVisible();
   await page.mouse.up();
-  expect(await page.locator('.sbx-tile[aria-pressed=true]').count()).toBeGreaterThan(3);
+  expect(await page.locator('.flk-tile[aria-pressed=true]').count()).toBeGreaterThan(3);
   await page.getByText('Done').click();
-  await page.locator('.sbx-tile[data-index="1"]').click({ modifiers: ['Control'] });
-  await page.locator('.sbx-tile[data-index="4"]').click({ modifiers: ['Shift'] });
-  await expect(page.locator('.sbx-tile[aria-pressed=true]')).toHaveCount(4);
+  await page.locator('.flk-tile[data-index="1"]').click({ modifiers: ['Control'] });
+  await page.locator('.flk-tile[data-index="4"]').click({ modifiers: ['Shift'] });
+  await expect(page.locator('.flk-tile[aria-pressed=true]')).toHaveCount(4);
   await page.getByText('Done').click();
   const width = () =>
     page
-      .locator('.sbx-tile')
+      .locator('.flk-tile')
       .first()
       .evaluate((e) => e.clientWidth);
   const before = await width();
@@ -47,20 +47,20 @@ test('mouse: box, Shift, and the wheel with Ctrl', async ({ page }) => {
 });
 
 test('details open beside the picture', async ({ page }) => {
-  await page.locator('.sbx-tile[data-index="2"]').click();
+  await page.locator('.flk-tile[data-index="2"]').click();
   await page.waitForTimeout(500);
   await page.keyboard.press('i');
-  await expect(page.locator('.sbx-info')).toContainText('Picture 3');
-  const info = (await page.locator('.sbx-info').boundingBox())!;
+  await expect(page.locator('.flk-info')).toContainText('Picture 3');
+  const info = (await page.locator('.flk-info').boundingBox())!;
   await page.waitForTimeout(500);
-  const picture = (await page.locator('.sbx-slide.sbx-current').boundingBox())!;
+  const picture = (await page.locator('.flk-slide.flk-current').boundingBox())!;
   expect(picture.x + picture.width).toBeLessThan(info.x);
 });
 
 test('right-click offers the menu, for the whole selection when there is one', async ({ page }) => {
   await page.goto('/examples/?menu');
   await page.getByText('Album 2', { exact: true }).click();
-  const tile = (index: number) => page.locator(`.sbx-tile[data-index="${index}"]`);
+  const tile = (index: number) => page.locator(`.flk-tile[data-index="${index}"]`);
   await tile(3).click({ button: 'right' });
   await page.waitForTimeout(300);
   await page.getByRole('menuitem', { name: 'Say 1' }).click();

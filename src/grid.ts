@@ -60,7 +60,7 @@ export interface Grid<T extends Photo> {
 
 export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptions<T>): Grid<T> {
   listenForTaps();
-  const root = make('div', 'sbx-grid');
+  const root = make('div', 'flk-grid');
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', options.label ?? 'Pictures');
   host.append(root);
@@ -105,7 +105,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
 
   function decorate(tile: HTMLElement, index: number) {
     const item = items[index]!;
-    tile.classList.toggle('sbx-away', index === hidden);
+    tile.classList.toggle('flk-away', index === hidden);
     tile.tabIndex = index === current ? 0 : -1;
     if (selecting) tile.setAttribute('aria-pressed', String(selected.has(item.id)));
     else tile.removeAttribute('aria-pressed');
@@ -113,18 +113,18 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
 
   function createTile(index: number, urgent: boolean): HTMLElement {
     const item = items[index]!;
-    const tile = make('button', 'sbx-tile');
+    const tile = make('button', 'flk-tile');
     tile.type = 'button';
     tile.dataset.index = String(index);
     tile.setAttribute('aria-label', [item.alt ?? item.id, item.duration].filter(Boolean).join(', '));
     if (item.color) tile.style.backgroundColor = item.color;
     if (item.render) {
       const face = item.render('grid');
-      face.classList.add('sbx-face');
+      face.classList.add('flk-face');
       tile.append(face);
     } else {
       if (item.placeholder) tile.style.backgroundImage = `url("${item.placeholder}")`;
-      const image = make('img', 'sbx-face');
+      const image = make('img', 'flk-face');
       image.alt = '';
       image.draggable = false;
       image.decoding = urgent ? 'sync' : 'async';
@@ -133,19 +133,19 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       tile.append(image);
     }
     if (item.duration) {
-      const time = make('span', 'sbx-time');
+      const time = make('span', 'flk-time');
       time.textContent = item.duration;
       tile.append(time);
     }
     const mark = item.badge?.();
     if (mark) {
-      const badge = make('span', 'sbx-badge');
+      const badge = make('span', 'flk-badge');
       badge.append(mark);
       tile.append(badge);
     }
     const cover = options.selectable || options.menu ? press.cover() : null;
     if (cover) tile.append(cover);
-    if (options.selectable) tile.append(make('span', 'sbx-check', icons.check));
+    if (options.selectable) tile.append(make('span', 'flk-check', icons.check));
     decorate(tile, index);
     return tile;
   }
@@ -179,7 +179,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       for (let index = start; index < end; index++) {
         const text = target.marks.get(index);
         if (!text || target.labels.has(index)) continue;
-        const label = make('span', 'sbx-date');
+        const label = make('span', 'flk-date');
         label.textContent = text;
         const { x, y } = target.layout.boxes[index]!;
         // Near the right edge it grows to the left.
@@ -190,7 +190,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         target.labels.set(index, label);
         target.element.append(label);
       }
-    let after: Element | null = target.element.querySelector('.sbx-date');
+    let after: Element | null = target.element.querySelector('.flk-date');
     for (let index = end - 1; index >= start; index--) {
       let tile = target.tiles.get(index);
       if (!tile) {
@@ -225,7 +225,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   }
 
   function createLayer(layout: Layout): Layer {
-    const element = make('div', 'sbx-layer');
+    const element = make('div', 'flk-layer');
     root.append(element);
     return { element, tiles: new Map(), layout, marks: datesFor(layout), labels: new Map() };
   }
@@ -364,7 +364,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       base: 1,
       y,
     };
-    root.classList.add('sbx-pinching');
+    root.classList.add('flk-pinching');
   }
 
   function aim(p: Pinch, toStep: number) {
@@ -427,7 +427,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       layer.element.style.opacity = '';
       root.style.height = `${layer.layout.height}px`;
       scroller.scrollTop = scroll;
-      root.classList.remove('sbx-pinching');
+      root.classList.remove('flk-pinching');
       render();
     };
     settle.tune({ response: 0.3, dampingRatio: 1 });
@@ -447,7 +447,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     if (!pinch) return;
     pinch.to?.element.remove();
     pinch = null;
-    root.classList.remove('sbx-pinching');
+    root.classList.remove('flk-pinching');
   }
 
   const apart = (touches: TouchList) =>
@@ -553,16 +553,16 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     'pointerover',
     (event) => {
       const index = indexOf(event.target);
-      if (event.pointerType !== 'mouse' || playing?.parentElement === (event.target as Element).closest('.sbx-tile'))
+      if (event.pointerType !== 'mouse' || playing?.parentElement === (event.target as Element).closest('.flk-tile'))
         return;
       stopPreview();
       const { preview } = items[index] ?? {};
       if (!preview || selecting || pinch || reducedMotion()) return;
-      playing = make('video', 'sbx-face sbx-preview');
+      playing = make('video', 'flk-face flk-preview');
       Object.assign(playing, { src: preview, muted: true, loop: true, playsInline: true });
       const video = playing;
-      video.addEventListener('playing', () => video.classList.add('sbx-shown'), { once: true });
-      layer.tiles.get(index)?.querySelector('.sbx-face')?.after(video);
+      video.addEventListener('playing', () => video.classList.add('flk-shown'), { once: true });
+      layer.tiles.get(index)?.querySelector('.flk-face')?.after(video);
       video.play().catch(stopPreview);
     },
     { signal },
@@ -578,7 +578,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   function select(on: boolean) {
     selecting = on;
     if (!on) selected = new Set();
-    root.classList.toggle('sbx-selecting', on);
+    root.classList.toggle('flk-selecting', on);
     restyle();
     tell();
   }
@@ -612,12 +612,12 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     const { menu } = options;
     const { transform } = tile.style;
     if (spot === 'beside') {
-      tile.classList.add('sbx-lifted');
+      tile.classList.add('flk-lifted');
       // After its place, so it grows where it is. At the edge of the screen it leans inwards.
       const box = layer.layout.boxes[index]!;
       const lean = box.x < 2 ? 1 : box.x + box.w > width - 2 ? -1 : 0;
       tile.style.transform = `${transform} translateX(${lean * box.w * 0.035 + lean * 6}px) scale(1.07)`;
-      root.classList.add('sbx-lifting');
+      root.classList.add('flk-lifting');
     }
     openMenu(
       tile,
@@ -625,9 +625,9 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       look,
       () => menu(chosen, tile),
       () => {
-        tile.classList.remove('sbx-lifted');
+        tile.classList.remove('flk-lifted');
         tile.style.transform = transform;
-        root.classList.remove('sbx-lifting');
+        root.classList.remove('flk-lifting');
       },
       spot,
     );
@@ -659,7 +659,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     drag = null;
   }
   const indexOf = (target: EventTarget | null) => {
-    const tile = target instanceof Element ? target.closest<HTMLElement>('.sbx-tile') : null;
+    const tile = target instanceof Element ? target.closest<HTMLElement>('.flk-tile') : null;
     return tile && root.contains(tile) ? Number(tile.dataset.index) : -1;
   };
 
@@ -757,7 +757,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         drag.live = true;
         swallow = true;
         if (!drag.touch) {
-          drag.box = make('div', 'sbx-marquee');
+          drag.box = make('div', 'flk-marquee');
           root.append(drag.box);
           if (!(event.shiftKey || event.metaKey || event.ctrlKey)) drag.base = new Set();
         }
@@ -789,7 +789,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       event.preventDefault();
       // A finger has already got the menu by holding. The menu key has no place of its own.
       if (mouse) offer(index, { x: event.clientX, y: event.clientY });
-      else if (!drag && !document.querySelector('.sbx-menu.sbx-shown')) offer(index);
+      else if (!drag && !document.querySelector('.flk-menu.flk-shown')) offer(index);
     },
     { signal },
   );
@@ -815,7 +815,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         swallow = false;
         return;
       }
-      activate(index, event, Boolean((event.target as Element).closest('.sbx-check')));
+      activate(index, event, Boolean((event.target as Element).closest('.flk-check')));
     },
     { signal },
   );
@@ -978,13 +978,13 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         if (!gone.has(items[index]!.id)) continue;
         const from = tile.getBoundingClientRect();
         if (from.bottom < 0 || from.top > innerHeight) continue;
-        const copy = make('div', 'sbx-grid');
+        const copy = make('div', 'flk-grid');
         copy.dataset.look = look;
-        const face = tile.querySelector('.sbx-face')!.cloneNode(true) as HTMLElement;
+        const face = tile.querySelector('.flk-face')!.cloneNode(true) as HTMLElement;
         copy.append(face);
         // More than this many can't be told apart anyway.
         if (things.length < 18) things.push({ element: copy, from });
-        tile.classList.add('sbx-away');
+        tile.classList.add('flk-away');
       }
       await toss(things, into);
     },

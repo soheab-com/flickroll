@@ -84,6 +84,7 @@ function paint(color) {
       ${go('#/albums/night', 'lock', 'A locked album', 'Any password works, and “wrong” shows the error')}
       ${go('demo/#/manage/settings', 'settings', 'Settings', 'Colours, glass, movement, light and dark')}
       ${go('docs/', 'scroll-text', 'Docs', 'How to use it in your own site')}
+      ${go('builder/', 'folder', 'Builder', 'Put your own library together and copy the code')}
       <a class="row" href="${REPO}" target="_blank" rel="noopener">${github}<span class="grow">GitHub<small>The code of Flickroll and of this demo</small></span>${icon('chevron-right').replace('"i"', '"i go"')}</a>
     </div></section>
     <section class="block"><h2>Things to try</h2><dl class="start-tips">${tips.map(([what, how]) => `<div><dt>${what}</dt><dd>${how}</dd></div>`).join('')}</dl></section>

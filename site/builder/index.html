@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Flickroll builder</title>
+<meta name="description" content="Put your own photo library together, try it right there, and copy the code.">
+<link rel="canonical" href="https://soheab.com/flickroll/builder/">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta property="og:title" content="Flickroll builder">
+<meta property="og:description" content="Put your own photo library together, try it, and copy the code.">
+<meta property="og:image" content="https://soheab.com/flickroll/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../builder.css">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="../">Flickroll</a>
+  <nav aria-label="Site"><a href="../demo/">Demo</a><a href="../docs/">Docs</a><a href="./" aria-current="page">Builder</a><a class="far" href="https://github.com/soheab-com/flickroll">GitHub</a></nav>
+</header>
+<main class="bench">
+  <h1 class="sr">Builder</h1>
+  <div class="work">
+  <section class="stage" aria-label="Preview">
+    <div class="tools">
+      <span class="seg" role="group" aria-label="Screen"><button type="button" data-screen="phone" aria-pressed="true">Phone</button><button type="button" data-screen="tablet" aria-pressed="false">Tablet</button><button type="button" data-screen="wide" aria-pressed="false">Computer</button></span>
+      <span class="does"><button type="button" id="again">Start over</button><button type="button" id="share" class="strong">Copy link</button></span>
+    </div>
+    <div class="around"><div class="screen" data-screen="phone"><div class="scroll" id="preview"></div></div></div>
+    <p class="hint">It works like the real thing. Open a picture to see the viewer, which fills your whole screen.</p>
+  </section>
+  <form class="panel" aria-label="Settings"></form>
+  </div>
+  <section class="result" aria-label="Code">
+    <div class="tabs" role="tablist" aria-label="Code"><button type="button" role="tab" data-tab="ts" aria-selected="true">TypeScript</button><button type="button" role="tab" data-tab="html" aria-selected="false" tabindex="-1">HTML</button><button type="button" role="tab" data-tab="css" aria-selected="false" tabindex="-1">CSS</button></div>
+    <div class="code"><pre tabindex="0"><code></code></pre><button type="button" class="copy">Copy</button></div>
+  </section>
+</main>
+<noscript>The builder needs JavaScript.</noscript>
+<script type="module" src="../builder.js"></script>
+</body>
+</html>

@@ -8,7 +8,7 @@ A photo library for the web that works like the one on your phone. A grid you ca
 
 It comes in two looks: Liquid Glass, after iOS, and Material Expressive, after Android. Each brings its own way to go back.
 
-**[Start page](https://soheab.com/flickroll/)**, **[demo](https://soheab.com/flickroll/demo/)** and **[docs you can play with](https://soheab.com/flickroll/docs/)**
+**[Start page](https://soheab.com/flickroll/)**, **[demo](https://soheab.com/flickroll/demo/)**, **[docs you can play with](https://soheab.com/flickroll/docs/)** and a **[builder](https://soheab.com/flickroll/builder/)** that writes the code for you
 
 > Not on npm yet. The API can still change.
 
@@ -146,7 +146,7 @@ Set these on any ancestor: `--flk-surface`, `--flk-ink`, `--flk-soft`, `--flk-ra
 
 ## Website
 
-`site/` has the start page and the docs, `demo/` a whole app built on Flickroll: a library, albums, access, share links, stats, trash and settings. It has sample files, and what visitors do stays in their own browser. The option tables in the docs are made from the types in `src/`.
+`site/` has the start page, the docs and the builder, `demo/` a whole app built on Flickroll: a library, albums, access, share links, stats, trash and settings. It has sample files, and what visitors do stays in their own browser. The option tables in the docs are made from the types in `src/`.
 
 `npm run build:site` builds it all into `site/dist`. soheab.com serves that folder as it is, so this puts it live. `node scripts/site.mjs scratch/site` builds it somewhere else to try first.
 

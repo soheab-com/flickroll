@@ -17,6 +17,7 @@
       "demo/*.js",
       "site/*.js",
       "site/docs/*.js",
+      "site/builder/*.js",
       "brand/**/*.js",
       "brand/**/*.mjs",
       "*.ts",

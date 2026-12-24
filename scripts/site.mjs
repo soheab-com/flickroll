@@ -18,13 +18,21 @@ const shared = {
   outdir: out,
 };
 const [apps, first] = await Promise.all([
-  build({ ...shared, entryPoints: { demo: 'demo/app.js', docs: 'site/docs/docs.js' } }),
+  build({
+    ...shared,
+    entryPoints: { demo: 'demo/app.js', docs: 'site/docs/docs.js', builder: 'site/builder/builder.js' },
+  }),
   // On its own, so it only has the few things from Flickroll it uses.
   build({ ...shared, entryPoints: { start: 'site/start.js' } }),
   build({
     ...shared,
     splitting: false,
-    entryPoints: { start: 'site/style.css', demo: 'demo/style.css', docs: 'site/docs/docs.css' },
+    entryPoints: {
+      start: 'site/style.css',
+      demo: 'demo/style.css',
+      docs: 'site/docs/docs.css',
+      builder: 'site/builder/builder.css',
+    },
   }),
 ]);
 const outputs = { ...apps.metafile.outputs, ...first.metafile.outputs };
@@ -112,6 +120,7 @@ function api(file, name) {
 
 page('site/index.html', '', 'start.js', '');
 page('demo/index.html', 'demo/', 'demo.js', '../');
+page('site/builder/index.html', 'builder/', 'builder.js', '../');
 page('site/docs/index.html', 'docs/', 'docs.js', '../', (html) =>
   html
     .replace(/\{\{api (\S+) (\S+)\}\}/g, (_, file, name) => api(file, name))

@@ -21,12 +21,12 @@ test('on an iPhone a tap that does something flips a hidden switch once, and sti
   await page.locator('.sbx-tile').nth(1).tap();
   await expect(page.locator('.sbx-viewer')).toHaveCount(1);
   await page.waitForTimeout(700);
-  // Opening a picture asks for no tick.
-  expect(await flips()).toHaveLength(1);
+  // Opening it is a tick too.
+  expect(await flips()).toHaveLength(2);
   const heart = page.getByRole('button', { name: 'Favourite' });
   await heart.tap();
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
-  expect(await flips()).toHaveLength(2);
+  expect(await flips()).toHaveLength(3);
   await page.waitForTimeout(600);
   await expect(page.locator('label')).toHaveCount(0);
 });
@@ -54,6 +54,8 @@ test('scrubbing works the same with the switch for ticks under the finger', asyn
   await page.getByText('Album 2', { exact: true }).tap();
   await page.locator('.sbx-tile').first().tap();
   await expect(page.locator('.sbx-player-time')).toHaveText(/of 12/);
+  // The controls can be touched once it has opened.
+  await expect(page.locator('.sbx-viewer')).not.toHaveClass(/sbx-moving/);
   const finger = await touch(page);
   const track = (await page.locator('.sbx-track').boundingBox())!;
   const y = track.y + track.height / 2;
@@ -71,4 +73,51 @@ test('scrubbing works the same with the switch for ticks under the finger', asyn
   await expect(page.locator('.sbx-title span')).toHaveText('1 of 240');
   // Both halves have been under the finger.
   expect(seen.size).toBe(2);
+});
+
+test('swiping ticks where letting go starts to turn the page, and everything under the switch still works', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
+  });
+  await page.goto('/examples/?gif');
+  await page.getByText('Album 2', { exact: true }).tap();
+  await page.locator('.sbx-tile').first().tap();
+  await expect(page.locator('.sbx-viewer')).not.toHaveClass(/sbx-moving/);
+  const finger = await touch(page);
+  const title = page.locator('.sbx-title span');
+  const cover = page.locator('.sbx-stage > div > input');
+  const place = () => cover.evaluate((element) => element.style.left);
+
+  await finger.down([330, 400]);
+  // Moving right away, or it would be holding.
+  await finger.move([[330, 400]], [[310, 400]], 3);
+  await page.waitForTimeout(250);
+  const start = await place();
+  await finger.move([[310, 400]], [[270, 400]], 5);
+  expect(await place()).toBe(start);
+  await finger.move([[270, 400]], [[150, 400]], 5);
+  expect(await place()).not.toBe(start);
+  // And back, when letting go would no longer do anything.
+  await finger.move([[150, 400]], [[300, 400]], 5);
+  expect(await place()).toBe(start);
+  await finger.up();
+  await expect(title).toHaveText('1 of 240');
+
+  // The big play button lies under the switch.
+  await page.waitForTimeout(500);
+  await page.locator('.sbx-player button').first().tap();
+  await expect(page.locator('.sbx-viewer')).not.toHaveClass(/sbx-playing/);
+  const play = (await page.locator('.sbx-current .sbx-play').boundingBox())!;
+  await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2);
+  await expect(page.locator('.sbx-current.sbx-playing, .sbx-current .sbx-playing, .sbx-playing')).not.toHaveCount(0);
+
+  await finger.swipe([330, 400], [70, 400]);
+  await expect(title).toHaveText('2 of 240');
+  await page.waitForTimeout(500);
+  await page.touchscreen.tap(195, 400);
+  await page.touchscreen.tap(195, 400);
+  await expect(page.locator('.sbx-viewer')).toHaveClass(/sbx-bare/);
 });

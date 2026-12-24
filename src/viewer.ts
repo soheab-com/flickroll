@@ -3,7 +3,7 @@ import { icons, make } from './dom.js';
 import { createFilm } from './film.js';
 import { canFloat, createFloater, type Source } from './float.js';
 import type { Grid } from './grid.js';
-import { listenForTaps, tick } from './haptics.js';
+import { dragTicks, listenForTaps, tick } from './haptics.js';
 import { aimMenu, openMenu, pickAimed } from './menu.js';
 import { createControls, createPlayer, type Player, playable } from './player.js';
 import {
@@ -82,7 +82,14 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const element = make('button', `sbx-button ${name}`, icon);
     element.type = 'button';
     element.setAttribute('aria-label', label);
-    element.addEventListener('click', act, { signal });
+    element.addEventListener(
+      'click',
+      () => {
+        tick();
+        act();
+      },
+      { signal },
+    );
     return element;
   };
   const veil = make('div', 'sbx-veil');
@@ -124,9 +131,9 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const group = make('div', `sbx-group sbx-${place}`);
     for (const action of actions) {
       const made = button('', action.label, action.icon, () => {
-        tick(action.on ? 'success' : 'light');
         const item = items[at];
         if (!item) return;
+        if (action.on) tick('success');
         action.run(
           item,
           { close: () => close(), float, canFloat: Boolean(floater), remove: (commit) => remove(commit, made) },
@@ -342,6 +349,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const player = slides.get(at)?.player ?? null;
     controls.show(player, item);
     const view = slides.get(at)?.document;
+    // Files scroll and can be selected, so they need their own touches. So may whatever an app draws itself.
+    feel.enable(!view && !items[at]?.render);
     shelf.replaceChildren(...(view?.controls ? [view.controls] : []));
     if (!scrubbing) {
       player?.play();
@@ -524,6 +533,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       view?.destroy();
     }
     controls.destroy();
+    feel.destroy();
     floater?.close();
     film.destroy();
     arrow?.hide();
@@ -543,6 +553,15 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     tracker: ReturnType<typeof createTracker>;
     moved: boolean;
     target: Element;
+    /** Letting go now would do something. */
+    ready: boolean;
+  }
+  // A tick at the point where letting go starts to mean something, and another when it stops.
+  const feel = dragTicks(stage);
+  function turn(ready: boolean) {
+    if (!g || g.ready === ready) return;
+    g.ready = ready;
+    feel.tick(ready ? 'medium' : 'light');
   }
   const fingers = new Map<number, Point>();
   let g: Gesture | null = null;
@@ -582,7 +601,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const v = grab();
     const two = fingers.size > 1;
     const axis: Axis | null = two && !items[at]!.document ? 'pinch' : v.s > 1.02 ? 'pan' : null;
-    g = { ...centre(), v, axis, spread: two ? spread() : 0, tracker: createTracker(), moved, target };
+    g = { ...centre(), v, axis, spread: two ? spread() : 0, tracker: createTracker(), moved, target, ready: v.i > 0.5 };
   }
   root.addEventListener(
     'pointerdown',
@@ -605,12 +624,12 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
           fast = { player, rate: player.rate };
           player.rate = 2;
           root.classList.add('sbx-fast');
-          tick('medium');
+          feel.tick('medium');
         }, 380);
       else if (event.pointerType !== 'mouse' && fingers.size === 1 && g?.v.s === 1)
         holding = window.setTimeout(() => {
           if (!fingers.size || g?.moved || !offer(target, event)) return;
-          tick('medium');
+          feel.tick('medium');
           swallow = true;
           fingers.clear();
           g = null;
@@ -622,7 +641,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   root.addEventListener(
     'pointermove',
     (event) => {
-      if (event.pointerId === sliding) return void aimMenu(event.clientX, event.clientY);
+      if (event.pointerId === sliding) return void aimMenu(event.clientX, event.clientY, feel.tick);
       if (!fingers.has(event.pointerId) || !g) return;
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const c = centre();
@@ -662,12 +681,15 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
           y: oy + dy - (oy - v.y) * k,
           o: s < 1 ? Math.max(0.3, s) : 1,
         });
+        // The ends of the zoom.
+        turn(raw > MAX_ZOOM || raw < 1);
       } else if (g.axis === 'pan') {
         const limit = reach(v.s);
         move.set({ ...v, x: soften(v.x + dx, -limit.x, limit.x, W), y: soften(v.y + dy, -limit.y, limit.y, H) });
       } else if (g.axis === 'swipe') {
         const end = (v.tx + dx > 0 && at === 0) || (v.tx + dx < 0 && at === items.length - 1);
         move.set({ ...v, tx: end ? rubberBand(v.tx + dx, W) : v.tx + dx });
+        turn(!end && Math.abs(v.tx + dx) > W * 0.3);
       } else if (g.axis === 'leave') {
         // Past the last picture there is only the way back: it lets go of the screen and shows the grid behind it.
         const amount = Math.min(1, Math.abs(dx) / W);
@@ -679,9 +701,13 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
           s: 1 - amount * (material ? 0.22 : 0.3),
           o: 1 - amount * 1.1,
         });
-        arrow?.show(dx > 0 ? 'left' : 'right', c.y, Math.abs(dx), Math.abs(dx) > 64);
+        // The arrow ticks by itself.
+        if (arrow) arrow.show(dx > 0 ? 'left' : 'right', c.y, Math.abs(dx), Math.abs(dx) > 64);
+        else turn(Math.abs(dx) > W * 0.28);
       } else if (g.axis === 'info') {
-        move.set({ ...v, i: soften(v.i - dy / panelHeight, 0, 1, 1) });
+        const i = v.i - dy / panelHeight;
+        move.set({ ...v, i: soften(i, 0, 1, 1) });
+        turn(i > 0.5);
       } else {
         const down = Math.max(0, dy);
         root.classList.toggle('sbx-moving', down > 12);
@@ -692,6 +718,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
           s: 1 - Math.min(0.4, down / H / 1.3),
           o: 1 - Math.min(0.9, down / H / 0.55),
         });
+        turn(down > 110);
       }
     },
     { signal },
@@ -704,7 +731,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     }
     if (!fingers.delete(event.pointerId) || !g) return;
     if (fingers.size) return begin(g.target, g.moved);
-    const { axis, moved, tracker, target } = g;
+    const { axis, moved, tracker, target, ready } = g;
     const speed = tracker.speed();
     const v = move.now;
     g = null;
@@ -714,6 +741,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     // The browser took over, to scroll a document.
     if (!moved && event.type === 'pointercancel') return;
     if (!moved) return tapped(event, target);
+    // A quick flick does it without ever reaching that point, so it ticks as it leaves.
+    const flick = () => ready || feel.release('medium');
     const stay = () => root.classList.remove('sbx-moving');
     if (event.type === 'pointercancel') {
       stay();
@@ -721,22 +750,30 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     }
     if (axis === 'swipe') {
       const ahead = v.tx + speed.x * 0.15;
-      if (Math.abs(ahead) > W * 0.3) go(ahead < 0 ? 1 : -1, speed.x);
-      else move.to(home, { tx: speed.x });
+      if (Math.abs(ahead) > W * 0.3) {
+        if (items[at + (ahead < 0 ? 1 : -1)]) flick();
+        go(ahead < 0 ? 1 : -1, speed.x);
+      } else move.to(home, { tx: speed.x });
     } else if (axis === 'leave') {
       const pulled = Math.abs(v.x) / (material ? 0.35 : 1);
       const onward = Math.sign(speed.x) === Math.sign(v.x) ? Math.abs(speed.x) : -Math.abs(speed.x);
-      if (material ? pulled > 64 && onward > -250 : pulled + onward * 0.15 > W * 0.28)
+      if (material ? pulled > 64 && onward > -250 : pulled + onward * 0.15 > W * 0.28) {
+        if (!material) flick();
         return close({ x: speed.x, y: speed.y });
+      }
       stay();
       move.to(home, { x: speed.x });
     } else if (axis === 'pull') {
-      if (v.y + speed.y * 0.12 > 110) return close({ x: speed.x, y: speed.y });
+      if (v.y + speed.y * 0.12 > 110) {
+        flick();
+        return close({ x: speed.x, y: speed.y });
+      }
       stay();
       move.to(home, { y: speed.y });
       if (wide() && (v.y < -30 || speed.y < -600)) toggleInfo(true);
     } else if (axis === 'info') {
       const open = v.i - (speed.y * 0.18) / panelHeight > 0.5;
+      if (open !== ready) feel.release('medium');
       root.classList.remove('sbx-bare');
       root.classList.toggle('sbx-informed', open);
       move.to({ ...home, i: open ? 1 : 0 }, { i: -speed.y / panelHeight });
@@ -789,11 +826,23 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     root.classList.toggle('sbx-bare', s > 1.02);
   }
   function tapped(event: PointerEvent, target: Element) {
-    if (target.closest('button, a, input, .sbx-info') || getSelection()?.type === 'Range') return;
+    // On an iPhone the switch for the ticks lies over the play button.
+    const play = slides.get(at)?.element.querySelector('.sbx-play')?.getBoundingClientRect();
+    const { clientX: x, clientY: y } = event;
+    const paused = slides.get(at)?.player?.playing === false;
+    if (paused && play && stage.contains(target) && !target.closest('button')) {
+      if (x > play.left && x < play.right && y > play.top && y < play.bottom) {
+        feel.release();
+        return void slides.get(at)?.player?.play();
+      }
+    }
+    const covered = stage.contains(target) && target instanceof HTMLInputElement;
+    if ((!covered && target.closest('button, a, input, .sbx-info')) || getSelection()?.type === 'Range') return;
     if (move.now.i > 0.5) return toggleInfo(false);
     if (tap) {
       clearTimeout(tap);
       tap = 0;
+      feel.release('light');
       return zoomAt(event.clientX, event.clientY, move.now.s > 1.02 ? 1 : 2.6);
     }
     tap = window.setTimeout(() => {
@@ -816,7 +865,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     'contextmenu',
     (event) => {
       const target = event.target as Element;
-      if ((event as PointerEvent).pointerType === 'mouse' ? offer(target, event) : !target.closest('.sbx-doc, input'))
+      if (
+        (event as PointerEvent).pointerType === 'mouse'
+          ? offer(target, event)
+          : !target.closest(stage.contains(target) ? '.sbx-doc' : '.sbx-doc, input')
+      )
         event.preventDefault();
     },
     { signal },

@@ -2,6 +2,7 @@ import { describeDates } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
 import { createEdges, type EdgeStyle, mixColors, pageColor, setThemeColor } from './edges.js';
 import { createFilterBar, type Filter, type FilterState, type Sort } from './filters.js';
+import { tick } from './haptics.js';
 import { closeMenu, type MenuSection, openMenu } from './menu.js';
 import { reducedMotion } from './spring.js';
 import type { Look, Photo } from './types.js';
@@ -55,9 +56,10 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   const line = make('div', 'sbx-header-line');
   const names = make('div', 'sbx-header-names');
   // A tap on the title goes back to the top, like on a phone.
-  names.addEventListener('click', () =>
-    scroller.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' }),
-  );
+  names.addEventListener('click', () => {
+    if (scroller.scrollTop > 1) tick();
+    scroller.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' });
+  });
   const title = Object.assign(make('h1'), { textContent: options.title });
   const detail = make('p');
   detail.setAttribute('role', 'status');

@@ -12,7 +12,7 @@
 export type Tick = 'light' | 'medium' | 'heavy' | 'success';
 
 const PATTERNS: Record<Tick, number | number[]> = { light: 6, medium: 12, heavy: 22, success: [8, 60, 18] };
-const TAPPABLE = 'button, [role="button"], [role="checkbox"], [role="switch"], a[href], summary';
+const TAPPABLE = 'button, [role="button"], [role="checkbox"], [role="switch"], a[href], summary, .sbx-header-names';
 
 let allowed = true;
 let label: HTMLLabelElement | null = null;
@@ -91,7 +91,11 @@ export function tick(kind: Tick = 'light'): boolean {
 
 export interface DragTicks {
   /** Tick now, while the finger is down. */
-  tick(): void;
+  tick(kind?: Tick): void;
+  /** Tick as the finger lifts: call it from `pointerup`, for a tap or a flick too quick to tick on the way. */
+  release(kind?: Tick): void;
+  /** Step aside, for something under it that needs its own touches. */
+  enable(on: boolean): void;
   destroy(): void;
 }
 
@@ -102,7 +106,10 @@ const SETTLE_MS = 225;
  * something that is just for dragging, like a scrubber. Pointer events still reach the element, because they bubble.
  */
 export function dragTicks(element: HTMLElement): DragTicks {
-  if (canVibrate() || !hasSwitch()) return { tick: () => void tick(), destroy: () => {} };
+  if (canVibrate() || !hasSwitch()) {
+    const play = (kind?: Tick) => void tick(kind);
+    return { tick: play, release: play, enable: () => {}, destroy: () => {} };
+  }
   const cover = document.createElement('div');
   cover.setAttribute('aria-hidden', 'true');
   cover.style.cssText = 'position:absolute;z-index:2;inset:-6px 0;overflow:clip;opacity:.01;pointer-events:none';
@@ -146,6 +153,8 @@ export function dragTicks(element: HTMLElement): DragTicks {
     { passive: true, signal },
   );
   const lift = (event: TouchEvent) => {
+    // Too quick for the tick that was waiting: letting go plays it instead.
+    if (timer && event.type === 'touchend') flipped = true;
     clearTimeout(timer);
     timer = 0;
     // Without this, letting go would flip it once more, and tick for nothing.
@@ -157,6 +166,13 @@ export function dragTicks(element: HTMLElement): DragTicks {
   flip.addEventListener('touchcancel', lift, { passive: false, signal });
   lie(false);
   return {
+    release() {
+      // Letting the touch go through flips the switch, which is a tick.
+      if (down && allowed) flipped = true;
+    },
+    enable(on) {
+      cover.style.display = on ? '' : 'none';
+    },
     tick() {
       if (!down || timer || !allowed) return;
       const wait = SETTLE_MS - (performance.now() - down);

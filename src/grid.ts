@@ -769,6 +769,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       return paintRange(index, index, !selected.has(item.id), selected);
     }
     restyle();
+    tick();
     options.onOpen?.(index, item);
   }
   root.addEventListener(
@@ -828,6 +829,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   function zoom(direction: -1 | 1) {
     settleNow();
     if (step + direction < 0 || step + direction >= steps().length) return;
+    tick();
     const [top, bottom] = visible();
     const frame = root.getBoundingClientRect();
     const y = (Math.max(0, top) + Math.min(layer.layout.height, bottom)) / 2;

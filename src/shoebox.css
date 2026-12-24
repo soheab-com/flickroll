@@ -58,7 +58,7 @@
   /* Viewer */
   .sbx-viewer { position: fixed; z-index: var(--sbx-z-index, 40); inset: 0; overflow: hidden; color: var(--_ink); font-size: 16px; line-height: 1.3; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
   .sbx-veil { position: absolute; inset: 0; background: var(--_surface); transition: background-color .25s; }
-  .sbx-stage { position: absolute; inset: 0; }
+  .sbx-stage { isolation: isolate; position: absolute; inset: 0; }
   .sbx-slide { position: absolute; will-change: transform; }
   .sbx-slide > img { background: center / cover; }
   .sbx-top, .sbx-bottom, .sbx-step { transition: opacity .22s, visibility .22s; }

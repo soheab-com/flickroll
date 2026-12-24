@@ -222,6 +222,9 @@ function createSpring(initial, onUpdate, { response = 0.35, dampingRatio = 1, pr
       frame = 0;
       velocity = 0;
     },
+    finish() {
+      if (frame) settle();
+    },
     tune(options) {
       const r = options.response ?? response;
       const d = options.dampingRatio ?? dampingRatio;
@@ -688,6 +691,16 @@ function stepBackTargets(options) {
 
 // src/peeks.ts
 var CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+var LOOKS = "background transparency clear blur radius text accent rim highlight shadow grabber grabber-width light-angle padding".split(
+  " "
+);
+async function unpacked(element) {
+  const ready = async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await Promise.allSettled([...element.querySelectorAll("img")].map((image) => image.decode()));
+  };
+  await Promise.race([ready(), new Promise((resolve) => setTimeout(resolve, 300))]);
+}
 var Peeks = class {
   constructor(host, options) {
     this.host = host;
@@ -722,6 +735,9 @@ var Peeks = class {
   width = 0;
   wide = false;
   committing = 0;
+  /** It has slid over, and the neighbour covers the sheet until what the sheet shows now is ready to be seen. */
+  landing = 0;
+  landings = 0;
   nudged = false;
   nudging = null;
   get swipes() {
@@ -742,6 +758,7 @@ var Peeks = class {
     this.resizeObserver.disconnect();
     window.removeEventListener("resize", this.measure);
     this.committing = 0;
+    this.landing = 0;
     this.spring.set(0);
     for (const peek of this.sides.values()) peek.remove();
   }
@@ -761,6 +778,7 @@ var Peeks = class {
   }
   /** Draw the neighbours again, after the shown item changed. */
   refresh() {
+    if (this.landing) return;
     let any = false;
     for (const [side, peek] of this.sides) {
       const id = this.options.source.neighbour(side);
@@ -770,7 +788,23 @@ var Peeks = class {
       this.fill(peek, id);
     }
     this.host.element.classList.toggle("lg-sheet--has-peeks", any);
+    this.dress();
     this.measure();
+  }
+  /** The same glass as the sheet, so nothing changes when one takes the other's place. */
+  dress() {
+    const { element } = this.host;
+    const style = getComputedStyle(element);
+    const looks = LOOKS.map((look) => [`--lg-sheet-${look}`, style.getPropertyValue(`--lg-sheet-${look}`)]);
+    for (const peek of this.sides.values()) {
+      for (const [name, value] of looks) {
+        if (value) peek.style.setProperty(name, value);
+        else peek.style.removeProperty(name);
+      }
+      peek.style.colorScheme = element.style.colorScheme;
+      for (const look of ["clear", "no-rim"])
+        peek.classList.toggle(`lg-sheet-peek--${look}`, element.classList.contains(`lg-sheet--${look}`));
+    }
   }
   /** With a preview the neighbours are whole sheets, laid out like this one, so a swipe moves cards, not content. */
   get full() {
@@ -792,11 +826,13 @@ var Peeks = class {
         "lg-sheet-peek--full",
         ...extra
       ].join(" ");
-      const parts = [];
+      const rim = document.createElement("span");
+      rim.className = "lg-sheet__rim";
+      const parts = [rim];
       const grabber = sheet.querySelector(":scope > .lg-sheet__grabber");
       if (grabber && !grabber.hidden) {
         const space = document.createElement("span");
-        space.className = "lg-sheet-peek__grabber";
+        space.className = "lg-sheet__grabber lg-sheet-peek__grabber";
         parts.push(space);
       }
       const bar = sheet.querySelector(":scope > .lg-sheet__bar");
@@ -813,6 +849,7 @@ var Peeks = class {
       body.append(content);
       parts.push(body);
       peek.replaceChildren(...parts);
+      void unpacked(body);
       peek.inert = false;
       for (const child of parts) child.inert = true;
       return;
@@ -862,6 +899,7 @@ var Peeks = class {
   }
   // ---------------------------------------------------------------------------------------------- swiping
   canStart() {
+    if (this.landing) this.finish(this.landing);
     return this.swipes && [...this.sides.values()].some((peek) => !peek.hidden) && !this.committing;
   }
   begin() {
@@ -899,15 +937,25 @@ var Peeks = class {
   }
   landed() {
     const side = this.committing;
-    if (!side) return;
-    this.committing = 0;
+    if (!side || this.landing) return;
     const id = this.options.source.neighbour(side);
+    const landing = ++this.landings;
+    this.landing = landing;
     this.host.body.scrollTop = 0;
     if (id !== void 0) this.options.source.go(id, side);
+    if (!this.full) this.finish(landing);
+    else void unpacked(this.host.body).then(() => this.finish(landing));
+  }
+  finish(landing) {
+    if (this.landing !== landing) return;
+    this.landing = 0;
+    this.committing = 0;
     this.refresh();
     this.spring.set(0);
   }
   go(side) {
+    if (this.landing) this.finish(this.landing);
+    if (this.committing) return;
     const id = this.options.source.neighbour(side);
     if (id === void 0 || !this.host.isOpen) return;
     if (this.wide || reducedMotion()) {
@@ -1662,6 +1710,7 @@ var Sheet = class {
     this.apply();
     this.update();
     if (options.open !== false) void this.open();
+    if (options.open === "instant") this.spring.finish();
   }
   /** The layer is made when the sheet first opens, so a closed sheet leaves nothing on the page. */
   get layer() {
@@ -1739,6 +1788,7 @@ var Sheet = class {
       if (this.peeks && this.opened) this.peeks.mount(this.layer);
     }
     this.applied = { bar: options.bar, peeks: options.peeks };
+    this.peeks?.dress();
     this.watchWide();
     const wantsRefraction = glass.refraction === true && !reducedTransparency();
     if (wantsRefraction && !this.refraction) {
@@ -2024,6 +2074,7 @@ var Sheet = class {
       else if (glass.transparency === void 0) element.style.removeProperty("--lg-sheet-transparency");
       else element.style.setProperty("--lg-sheet-transparency", String(asked));
       element.style.setProperty("--lg-sheet-clear", (asked / 100).toFixed(2));
+      this.peeks?.dress();
     };
     if (glass.adapt === false) {
       show(wanted);
@@ -2403,6 +2454,9 @@ var Sheet = class {
     if (this.returnFocus instanceof HTMLElement && this.returnFocus.isConnected) {
       this.returnFocus.focus({ preventScroll: true });
     }
+    const under = topSheet();
+    if (under?.blocking && !under.element.contains(document.activeElement))
+      under.element.focus({ preventScroll: true });
     this.element.dispatchEvent(new CustomEvent("lg-sheet:close", { bubbles: true }));
     this.options.onClose?.(this);
     const resolve = this.resolveClose;

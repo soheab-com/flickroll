@@ -57,7 +57,7 @@ export function accessSheet(files, { sheet, copy, linkTo, done, changed }) {
     <p class="outcome" role="status"></p>
     <button class="main" type="button">Save</button></div>`);
   box.querySelector('h2').textContent = `Who can open ${one ? first.name : `${files.length} files`}`;
-  const s = sheet('Access', box);
+  const s = sheet('Access', box, ['fit'], { name: 'access', files: files.map((f) => f.id) });
 
   // Link only
   const link = line(

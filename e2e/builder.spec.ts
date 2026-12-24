@@ -53,3 +53,17 @@ test('the preview is the real thing: open, delete with a question, and it is gon
   await expect(page.locator('.flk-viewer')).toHaveCount(0);
   await expect(count).toHaveText('43 items');
 });
+
+test('the open groups, the screen and the kind of code stay through a reload', async ({ page }) => {
+  await page.goto(builder);
+  const open = () => page.locator('.panel > details').evaluateAll((all) => all.map((group) => group.matches('[open]')));
+  await page.locator('.panel > details').last().locator('summary').tap();
+  await page.getByRole('button', { name: 'Tablet' }).tap();
+  await page.getByRole('tab', { name: 'CSS' }).tap();
+  const before = await open();
+  await page.reload();
+  expect(await open()).toEqual(before);
+  await expect(page.getByRole('button', { name: 'Tablet' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.screen')).toHaveAttribute('data-screen', 'tablet');
+  await expect(page.getByRole('tab', { name: 'CSS' })).toHaveAttribute('aria-selected', 'true');
+});

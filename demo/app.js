@@ -102,13 +102,56 @@ async function download(list) {
   }
 }
 
-// Sheets
+// Sheets. What is open comes back after a reload: `about` is what it takes to open it again.
+const OPEN = 'flickroll-demo:open';
+const trail = new Map();
+let returning = null;
+function putBack() {
+  let was = null;
+  try {
+    was = JSON.parse(sessionStorage.getItem(OPEN));
+  } catch {
+    /* not kept */
+  }
+  if (was?.at !== location.hash) return;
+  for (const about of was.sheets) {
+    const files = (about.files ?? []).map((id) => live().find((f) => f.id === id)).filter(Boolean);
+    if (files.length !== (about.files ?? []).length) continue;
+    returning = about;
+    if (about.name === 'look') lookSheet();
+    if (about.name === 'facts') details(files[0]);
+    if (about.name === 'access') access(files);
+    if (about.name === 'album') albumSheet(files);
+    if (about.name === 'share') share(files.length ? files : null, about.called);
+  }
+  returning = null;
+}
+function keepOpen() {
+  const sheets = [...trail]
+    .filter(([s]) => s.isOpen)
+    .map(([s, about]) => ({
+      ...about,
+      detent: s.detent,
+      scroll: s.element.querySelector('.lg-sheet__body').scrollTop,
+    }));
+  try {
+    sessionStorage.setItem(OPEN, JSON.stringify({ at: location.hash, sheets }));
+  } catch {
+    /* full */
+  }
+}
+addEventListener('pagehide', keepOpen);
+// Phones may drop a page that is out of sight without another word.
+document.addEventListener('visibilitychange', () => document.hidden && keepOpen());
+const ids = (files) => files.map((f) => f.id);
 const sheets = new Set();
-function sheet(label, content, detents = ['fit']) {
+function sheet(label, content, detents = ['fit'], about = null) {
   const material = look.look === 'material';
   const made = mountLiquidGlassSheet({
+    ...(returning && { open: 'instant', initial: returning.detent }),
     onClose: () => {
       sheets.delete(made);
+      trail.delete(made);
       setTimeout(() => made.destroy(), 0);
     },
     label,
@@ -126,6 +169,8 @@ function sheet(label, content, detents = ['fit']) {
     springs: material ? { open: { response: 0.32, dampingRatio: 0.8 } } : undefined,
   });
   sheets.add(made);
+  if (about) trail.set(made, about);
+  if (returning) made.element.querySelector('.lg-sheet__body').scrollTop = returning.scroll;
   return made;
 }
 function facts(f, manage) {
@@ -155,6 +200,7 @@ function facts(f, manage) {
   });
   return box;
 }
+const details = (f) => sheet('Details', facts(f, true), ['medium', 'large'], { name: 'facts', files: [f.id] });
 const access = (files, done) => accessSheet(files, { sheet, copy, linkTo, done, changed: () => state.changed?.() });
 function albumSheet(files, done) {
   const box =
@@ -163,7 +209,7 @@ function albumSheet(files, done) {
   // Names people type go in as text.
   for (const row of box.querySelectorAll('[data-slug]'))
     row.querySelector('.grow > span').textContent = albums.find((a) => a.slug === row.dataset.slug).title;
-  const s = sheet('Add to album', box);
+  const s = sheet('Add to album', box, ['fit'], { name: 'album', files: ids(files) });
   const put = async (album) => {
     const before = files.map((f) => f.album);
     for (const f of files) mark(f, { album: album.title });
@@ -229,7 +275,7 @@ function lookSheet() {
       ])}</div></div>`);
   };
   let box = draw();
-  const s = sheet('Appearance', () => box, wide() ? ['fit'] : ['medium', 'large']);
+  const s = sheet('Appearance', () => box, wide() ? ['fit'] : ['medium', 'large'], { name: 'look' });
   function set(next, redraw) {
     change(next);
     if (redraw) {
@@ -271,7 +317,7 @@ function share(what, name = what?.name) {
   const box = el(
     `<div class="pane"><h2>Share</h2><div class="list"><button class="row" type="button" data-do="copy">${icon('link')}<span class="grow">Copy link<small>Opens for anyone who passes the lock</small></span></button><button class="row" type="button" data-do="private">${icon('key-round')}<span class="grow">Private link<small>Skips the lock. Ends after a week or 10 visits</small></span></button>${navigator.share ? `<button class="row" type="button" data-do="send">${icon('share')}<span class="grow">Send with…<small>The share menu of your device</small></span></button>` : ''}</div></div>`,
   );
-  const s = sheet('Share', box);
+  const s = sheet('Share', box, ['fit'], { name: 'share', files: ids(list), called });
   box.querySelector('.list').onclick = async (e) => {
     const act = e.target.closest('.row')?.dataset.do;
     if (act === 'send') return void navigator.share({ title: called, url: links.split('\n')[0] }).catch(() => {});
@@ -535,7 +581,7 @@ function managePage(kind) {
       state.changed();
     },
     share: (f) => share(f),
-    info: (f) => sheet('Details', facts(f, true), ['medium', 'large']),
+    info: details,
     album: (f) => albumSheet([f].flat(), leave),
     lock: (f) => access([f].flat(), leave),
     download: (f) => download([f].flat()),
@@ -1183,3 +1229,4 @@ document.fonts.load('800 40px Anybody');
 document.fonts.load("800 40px 'Google Sans Wide'").then(retitle);
 document.fonts.ready.then(retitle);
 route();
+putBack();

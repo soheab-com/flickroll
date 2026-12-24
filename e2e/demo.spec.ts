@@ -307,3 +307,36 @@ test('old links to the demo still work', async ({ page }) => {
   await expect(page).toHaveURL(/\/demo\/#\/manage\/stats$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stats');
 });
+
+test('a reload puts back the picture and the sheet on it, right where they were', async ({ page }) => {
+  await start(page, 'glass');
+  await page.goto(at('#/manage'));
+  const tops = () =>
+    page
+      .locator('.lg-sheet')
+      .evaluateAll((sheets) => sheets.map((sheet) => [sheet.ariaLabel, Math.round(sheet.getBoundingClientRect().top)]));
+  await page.locator('.flk-tile[data-index="2"]').tap();
+  await expect(page.locator('.flk-viewer')).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.locator('.flk-viewer').getByRole('button', { name: 'Share' }).tap();
+  await page.waitForTimeout(900);
+  const before = await tops();
+  expect(before).toHaveLength(1);
+  const title = await page.locator('.flk-title span').innerText();
+  await page.reload();
+  await expect(page.locator('.lg-sheet')).toHaveCount(1);
+  await expect(page.locator('.flk-title span')).toHaveText(title);
+  expect(await tops()).toEqual(before);
+  await expect(page.locator('.lg-sheet').getByText('Copy link')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lg-sheet')).toHaveCount(0);
+  await expect(page.locator('.flk-viewer')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.flk-viewer')).toBeVisible();
+  await expect(page.locator('.lg-sheet')).toHaveCount(0);
+
+  // Only where it was open.
+  await page.goto(at('#/manage/settings'));
+  await page.reload();
+  await expect(page.locator('.lg-sheet')).toHaveCount(0);
+});

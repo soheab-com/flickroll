@@ -42,7 +42,8 @@
     }
   }
   @supports (width: calc(1px * sin(1deg))) {
-    .lg-sheet {
+    .lg-sheet,
+    .lg-sheet-peek {
       --_lg-lx: calc(-1 * sin(var(--lg-sheet-light-angle, -35deg)));
       --_lg-ly: cos(var(--lg-sheet-light-angle, -35deg));
     }
@@ -306,7 +307,6 @@
     padding: 26px 18px 0;
     border: 0;
     border-radius: var(--lg-sheet-radius, 28px) var(--lg-sheet-radius, 28px) 0 0;
-    /* No blur of its own: two more full-height blurs moving with every swipe frame cost too much on phones. */
     background: color-mix(in srgb, var(--lg-sheet-background, var(--_lg-opaque)) 97%, transparent);
     box-shadow: 0 -1px 0 var(--lg-sheet-rim, var(--_lg-rim));
     color: var(--lg-sheet-text, var(--_lg-text));
@@ -321,19 +321,23 @@
   .lg-sheet-peek__head { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 17px; font-weight: 650; }
   .lg-sheet-peek--previous .lg-sheet-peek__head { flex-direction: row-reverse; }
   .lg-sheet-peek__chevron { display: none; }
-  /* A whole neighbouring sheet: the same parts and padding as the sheet, drawn without its own blur. */
+  /* A whole neighbouring sheet: the same parts, padding and glass as the sheet, so they can change places unseen. Only
+     what is on the screen gets blurred, and while swiping that's about one sheet, wherever the edge between them is. */
   .lg-sheet-peek--full {
-    --_lg-radius: var(--lg-sheet-radius, 28px);
     padding: 0;
-    /* The sheet's tint over a solid base: the sheet blurs what's behind it, the peek covers it, and both look the same. */
-    background:
-      linear-gradient(color-mix(in srgb, var(--lg-sheet-background, var(--_lg-surface)) calc(100% - var(--lg-sheet-transparency, 14) * 1%), transparent) 0 0 / 100% 100%),
-      var(--lg-sheet-solid, var(--_lg-opaque));
+    background: color-mix(in srgb, var(--lg-sheet-background, var(--_lg-surface)) calc(100% - var(--lg-sheet-transparency, 14) * 1%), transparent);
+    box-shadow: 0 -1px 0 var(--lg-sheet-rim, var(--_lg-rim)), 0 -10px 40px var(--lg-sheet-shadow, var(--_lg-shadow));
+    -webkit-backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(1.7);
+    backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(1.7);
+    text-shadow: 0 0 9px color-mix(in srgb, var(--lg-sheet-background, var(--_lg-surface)) calc(var(--lg-sheet-clear, 0) * 85%), transparent);
+    transition: background-color .3s, color .3s;
     max-width: none;
     contain: layout paint;
   }
+  .lg-sheet-peek--full.lg-sheet-peek--clear { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .lg-sheet-peek--no-rim .lg-sheet__rim { display: none; }
   .lg-sheet-peek--full > * { pointer-events: none; }
-  .lg-sheet-peek__grabber { flex: none; display: block; height: 22px; }
+  .lg-sheet-peek--full > :not(.lg-sheet__rim) { position: relative; z-index: 1; }
   .lg-sheet-peek__body { flex: 1; min-height: 0; overflow: hidden; }
   .lg-sheet-peek--button {
     bottom: auto;

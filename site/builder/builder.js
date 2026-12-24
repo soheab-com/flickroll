@@ -1,4 +1,5 @@
 // Choose, try, copy. The preview is made with the same options as the code that is shown.
+
 import {
   confirmFrom,
   icons,
@@ -10,6 +11,7 @@ import {
   setHaptics,
 } from '../../src/index.js';
 import { check, choice, copyButtons, dated, exampleFilters, knob, range, writeCode } from '../kit.js';
+import { stay } from '../stay.js';
 import { css, html, onTop, typescript } from './code.js';
 import { decode, defaults, encode, groups } from './config.js';
 
@@ -319,3 +321,4 @@ copyButtons();
 drawPanel();
 build();
 drawCode();
+stay('builder', '.panel > details', '[data-tab], button[data-screen]');

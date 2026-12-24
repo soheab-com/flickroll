@@ -12,7 +12,9 @@
 export type Tick = 'light' | 'medium' | 'heavy' | 'success';
 
 const PATTERNS: Record<Tick, number | number[]> = { light: 6, medium: 12, heavy: 22, success: [8, 60, 18] };
-const TAPPABLE = 'button, [role="button"], [role="checkbox"], [role="switch"], a[href], summary, .sbx-header-names';
+/** Things the browser itself acts on. A label inside them takes that over, so they are left alone. Links are handled. */
+const NATIVE = 'summary, [popovertarget], [commandfor], form button:not([type="button"])';
+const TAPPABLE = 'button, [role="button"], [role="checkbox"], [role="switch"], a[href], .sbx-header-names';
 
 let allowed = true;
 let label: HTMLLabelElement | null = null;
@@ -38,7 +40,7 @@ function relay(event: TouchEvent) {
   const touch = event.changedTouches[0];
   if (!allowed || !touch || event.touches.length || event.defaultPrevented) return;
   const target = document.elementFromPoint(touch.clientX, touch.clientY)?.closest<HTMLElement>(TAPPABLE);
-  if (!target || target.closest('[data-shoebox-no-haptics]')) return;
+  if (!target || target.matches(NATIVE) || target.closest('[data-shoebox-no-haptics]')) return;
   const made = document.createElement('label');
   made.setAttribute('aria-hidden', 'true');
   const [x, y] = [touch.clientX - 24, touch.clientY - 24];
@@ -66,7 +68,10 @@ export function listenForTaps() {
       // After everything that listens to this click has run.
       setTimeout(() => {
         tapping = false;
+        const link = label?.firstChild && !event.defaultPrevented ? label.closest('a') : null;
         drop();
+        // The switch got the tap, so the browser didn't follow the link. A copy does, without the click counting twice.
+        (link?.cloneNode() as HTMLAnchorElement | undefined)?.click();
       });
     },
     { capture: true },

@@ -121,3 +121,31 @@ test('swiping ticks where letting go starts to turn the page, and everything und
   await page.touchscreen.tap(195, 400);
   await expect(page.locator('.sbx-viewer')).toHaveClass(/sbx-bare/);
 });
+
+test('a link that ticks on an iPhone is still followed, once', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
+  });
+  await page.goto('/examples/');
+  await page.evaluate(async () => {
+    const { listenForTaps, tick } = await import('/dist/index.js' as string);
+    listenForTaps();
+    const count = { clicks: 0, flips: 0 };
+    Object.assign(window, { count });
+    addEventListener('change', () => count.flips++, true);
+    document.body.innerHTML = '<a id="go" href="#there">Go</a><p><a id="stay" href="#wrong">Stay</a></p>';
+    document.addEventListener('click', (event) => {
+      if (!(event.target as Element).closest('a')) return;
+      count.clicks++;
+      tick();
+      if ((event.target as Element).closest('#stay')) event.preventDefault();
+    });
+  });
+  await page.locator('#go').tap();
+  await expect(page).toHaveURL(/#there$/);
+  expect(await page.evaluate(() => (window as unknown as { count: object }).count)).toEqual({ clicks: 1, flips: 1 });
+  await page.locator('#stay').tap();
+  await page.waitForTimeout(100);
+  await expect(page).toHaveURL(/#there$/);
+});

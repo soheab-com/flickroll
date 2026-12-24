@@ -86,6 +86,9 @@
     overscroll-behavior: contain;
     /* Paint containment keeps anything moving inside it (a swipe preview, scrolling) cheap to draw. */
     contain: layout paint;
+    /* A halo in the colour of the glass, only as strong as the glass is clear. */
+    text-shadow: 0 0 9px color-mix(in srgb, var(--lg-sheet-background, var(--_lg-surface)) calc(var(--lg-sheet-clear, 0) * 85%), transparent);
+    transition: background-color .3s, color .3s;
   }
   .lg-sheet--clear { -webkit-backdrop-filter: none; backdrop-filter: var(--lg-sheet-refraction-filter, none); }
   .lg-sheet--dragging { cursor: grabbing; }
@@ -216,7 +219,10 @@
     max-height: none;
   }
   .lg-sheet--panel {
-    inset: 10px 10px 10px auto;
+    /* Clear of a phone's status bar and home indicator. */
+    --_lg-edge-top: max(10px, env(safe-area-inset-top));
+    --_lg-edge-bottom: max(10px, env(safe-area-inset-bottom));
+    inset: var(--_lg-edge-top) 10px var(--_lg-edge-bottom) auto;
     margin: 0;
     width: min(var(--lg-sheet-width, 400px), calc(100vw - 20px));
     max-width: none;
@@ -225,8 +231,67 @@
     border-radius: var(--_lg-radius);
     box-shadow: 0 0 0 1px var(--lg-sheet-rim, var(--_lg-rim)), 0 18px 60px var(--lg-sheet-shadow, var(--_lg-shadow));
   }
-  .lg-sheet--panel.lg-sheet--left { inset: 10px auto 10px 10px; }
+  .lg-sheet--panel.lg-sheet--left { inset: var(--_lg-edge-top) auto var(--_lg-edge-bottom) 10px; }
+  .lg-sheet-layer--contained .lg-sheet--panel { --_lg-edge-top: 10px; --_lg-edge-bottom: 10px; }
   .lg-sheet--panel .lg-sheet__grabber { display: none; }
+  /* Put along a side or in the middle on purpose, on any screen: some of the page stays in sight. */
+  .lg-sheet--panel.lg-sheet--placed { width: min(var(--lg-sheet-width, min(400px, 84%)), calc(100% - 20px)); }
+  .lg-sheet--card.lg-sheet--placed { width: min(var(--lg-sheet-width, 540px), calc(100% - 32px)); }
+  /* The grabber of a sheet that can be moved: on the inner edge along a side, on top in the middle. */
+  .lg-sheet--panel.lg-sheet--movable .lg-sheet__grabber {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    top: 50%;
+    display: grid;
+    width: 20px;
+    height: 72px;
+    translate: 0 -50%;
+  }
+  .lg-sheet--panel.lg-sheet--movable.lg-sheet--left .lg-sheet__grabber { left: auto; right: 0; }
+  .lg-sheet--panel.lg-sheet--movable .lg-sheet__grabber::before { width: 5px; height: var(--lg-sheet-grabber-width, 36px); }
+  .lg-sheet--panel.lg-sheet--movable .lg-sheet__grabber::after { content: ""; position: absolute; inset: -6px -14px -6px 0; }
+  .lg-sheet--panel.lg-sheet--movable.lg-sheet--left .lg-sheet__grabber::after { inset: -6px 0 -6px -14px; }
+  .lg-sheet--card.lg-sheet--movable:not(.lg-sheet--wide-gestures) { padding-top: 0; }
+  .lg-sheet--card.lg-sheet--movable:not(.lg-sheet--wide-gestures) .lg-sheet__grabber { display: grid; }
+  .lg-sheet--panel.lg-sheet--movable { touch-action: pan-y pinch-zoom; }
+  .lg-sheet--panel.lg-sheet--movable :is(.lg-sheet__grabber, .lg-sheet__bar), .lg-sheet--card.lg-sheet--movable :is(.lg-sheet__grabber, .lg-sheet__bar) { touch-action: none; }
+
+  /* Floating: its edges are cut back, so its own shadow is replaced by one of an element behind it. */
+  .lg-sheet--floating { box-shadow: none; }
+  /* The same at every height, so nothing on it moves sideways. */
+  .lg-sheet--floating :is(.lg-sheet__content, .lg-sheet__bar) { padding-inline: calc(var(--lg-sheet-padding, 18px) + var(--_lg-float-gap, 10px) * .6); }
+  .lg-sheet-shade {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    box-shadow: 0 0 0 1px var(--lg-sheet-rim, rgb(255 255 255 / .22)), 0 10px 40px var(--lg-sheet-shadow, rgb(12 26 52 / .28));
+    will-change: transform;
+    pointer-events: none;
+  }
+  .lg-sheet-layer--contained .lg-sheet-shade { position: absolute; }
+
+  /* Where a dragged sheet would land. */
+  .lg-sheet-spot {
+    position: fixed;
+    box-sizing: border-box;
+    border: 2px solid rgb(255 255 255 / .75);
+    border-radius: var(--lg-sheet-radius, 28px);
+    background: rgb(255 255 255 / .16);
+    box-shadow: 0 0 0 1px rgb(12 28 56 / .18);
+    opacity: 0;
+    transition: opacity .16s;
+    pointer-events: none;
+  }
+  .lg-sheet-layer--contained .lg-sheet-spot { position: absolute; }
+  .lg-sheet-spot--on { opacity: 1; }
+  .lg-sheet-spot--left, .lg-sheet-spot--right { inset: max(10px, env(safe-area-inset-top)) auto max(10px, env(safe-area-inset-bottom)) 10px; width: min(var(--lg-sheet-width, min(400px, 84%)), calc(100% - 20px)); }
+  .lg-sheet-spot--right { left: auto; right: 10px; }
+  .lg-sheet-spot--center { inset: 0; margin: auto; width: min(var(--lg-sheet-width, 540px), calc(100% - 32px)); height: 56%; }
+  .lg-sheet-spot--bottom { inset: auto 0 -2px; margin: 0 auto; max-width: var(--lg-sheet-max-width, 680px); height: 56%; border-radius: var(--lg-sheet-radius, 28px) var(--lg-sheet-radius, 28px) 0 0; }
+
   .lg-sheet--panel .lg-sheet__body,
   .lg-sheet--card:not(.lg-sheet--wide-gestures) .lg-sheet__body { padding-bottom: calc(20px + var(--lg-sheet-keyboard, 0px)); }
 

@@ -1,3 +1,127 @@
+// src/adapt.ts
+var COLUMNS = 26;
+var MOST = 700;
+var CONTRAST = 3.8;
+var paper = null;
+var pictures = /* @__PURE__ */ new Map();
+var linear = (channel) => {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+var brightness = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+function cut(width, height, box, fit, position) {
+  if (fit !== "cover" && fit !== "none") return { x: 0, y: 0, w: width, h: height };
+  const scale = Math.max(box.width / width, box.height / height);
+  const [w, h] = [box.width / scale, box.height / scale];
+  const [px = 50, py = 50] = position.split(" ").map((part) => part.endsWith("%") ? Number.parseFloat(part) : 50);
+  return { x: (width - w) * px / 100, y: (height - h) * py / 100, w, h };
+}
+function inOrder(element) {
+  const layers2 = [...element.children].map((child) => {
+    const { position, zIndex } = getComputedStyle(child);
+    const z = Number.parseInt(zIndex, 10);
+    return { child, at: Number.isNaN(z) ? position === "static" ? 0 : 0.5 : z < 0 ? z : z + 0.5 };
+  });
+  return layers2.sort((a, b) => a.at - b.at).map(({ child }) => child);
+}
+function picture(url, loaded) {
+  let image = pictures.get(url);
+  if (!image) {
+    image = new Image();
+    pictures.set(url, image);
+    image.addEventListener("load", loaded, { once: true });
+    image.src = url;
+  }
+  return image.complete && image.naturalWidth ? image : null;
+}
+function lookBehind(area, skip, dim, again) {
+  if (area.width < 1 || area.height < 1) return null;
+  const rows = Math.max(1, Math.round(COLUMNS * area.height / area.width));
+  paper ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!paper) return null;
+  const { canvas } = paper;
+  canvas.width = COLUMNS;
+  canvas.height = rows;
+  const [sx, sy] = [COLUMNS / area.width, rows / area.height];
+  const put = (box) => [(box.left - area.left) * sx, (box.top - area.top) * sy, box.width * sx, box.height * sy];
+  paper.imageSmoothingQuality = "medium";
+  paper.fillStyle = getComputedStyle(document.documentElement).colorScheme.includes("dark") && matchMedia("(prefers-color-scheme: dark)").matches ? "#121212" : "#fff";
+  paper.fillRect(0, 0, COLUMNS, rows);
+  let looked = 0;
+  const paint = (element) => {
+    if (element === skip || looked > MOST || element.classList.contains("lg-sheet-layer")) return;
+    looked++;
+    const style = getComputedStyle(element);
+    const alpha = Number(style.opacity);
+    if (style.display === "none" || !alpha) return;
+    const box = element.getBoundingClientRect();
+    const near = box.right > area.left && box.left < area.right && box.bottom > area.top && box.top < area.bottom;
+    if (near && style.visibility !== "hidden") {
+      const context = paper;
+      context.globalAlpha = alpha;
+      const { backgroundColor, backgroundImage } = style;
+      if (backgroundColor !== "rgba(0, 0, 0, 0)" && backgroundColor !== "transparent") {
+        context.fillStyle = backgroundColor;
+        context.fillRect(...put(box));
+      }
+      const url = backgroundImage.match(/url\("(.+?)"\)/)?.[1];
+      const source = element instanceof HTMLImageElement ? element.complete && element.naturalWidth ? element : null : element instanceof HTMLVideoElement ? element.readyState > 1 ? element : null : element instanceof HTMLCanvasElement ? element : url ? picture(url, again) : null;
+      if (element instanceof HTMLImageElement && !source) element.addEventListener("load", again, { once: true });
+      if (source) {
+        const width = source instanceof HTMLImageElement ? source.naturalWidth : source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+        const height = source instanceof HTMLImageElement ? source.naturalHeight : source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+        const part = url && source !== element ? cut(width, height, box, style.backgroundSize, style.backgroundPosition) : cut(width, height, box, style.objectFit, style.objectPosition);
+        if (width && height) context.drawImage(source, part.x, part.y, part.w, part.h, ...put(box));
+      }
+      context.globalAlpha = 1;
+    }
+    if (near || style.overflow === "visible") for (const child of inOrder(element)) paint(child);
+  };
+  paint(document.documentElement);
+  if (dim > 0) {
+    paper.fillStyle = `rgb(0 0 0 / ${dim})`;
+    paper.fillRect(0, 0, COLUMNS, rows);
+  }
+  try {
+    const { data } = paper.getImageData(0, 0, COLUMNS, rows);
+    const spots = [];
+    for (let i = 0; i < data.length; i += 4) spots.push(brightness(data[i], data[i + 1], data[i + 2]));
+    return { spots: spots.sort((a, b) => a - b) };
+  } catch {
+    paper = null;
+    return null;
+  }
+}
+function brightnessOf(color) {
+  const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!probe) return 0;
+  probe.canvas.width = probe.canvas.height = 1;
+  probe.fillStyle = color;
+  probe.fillRect(0, 0, 1, 1);
+  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+  return brightness(r, g, b);
+}
+var contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+function judge(behind, inks, wanted, now) {
+  const { spots } = behind;
+  const dark = spots[Math.floor(spots.length * 0.12)] ?? 0;
+  const light = spots[Math.floor(spots.length * 0.88)] ?? 1;
+  const needs = ({ text, surface }) => {
+    const hard = text > surface ? light : dark;
+    for (let tint = wanted; tint < 1; tint += 0.03)
+      if (contrast(text, hard + (surface - hard) * tint) >= CONTRAST) return tint;
+    return 1;
+  };
+  let best = null;
+  for (const scheme of [now, now === "light" ? "dark" : "light"]) {
+    const ink = inks[scheme];
+    if (!ink) continue;
+    const tint = needs(ink);
+    if (!best || tint < best.tint - 0.09) best = { scheme, tint };
+  }
+  return best ?? { scheme: now, tint: wanted };
+}
+
 // src/bar.ts
 function createBar(options, close) {
   const bar = document.createElement("header");
@@ -162,10 +286,17 @@ function attachGestures(host) {
   let startY = 0;
   let startValue = 0;
   let mode = "none";
+  const upright = new VelocityTracker();
   let fromHandle = false;
   let began = 0;
   const along = (event) => host.axis === "x" ? (startX - event.clientX) * host.sideSign : startY - event.clientY;
   const across = (event) => host.axis === "x" ? event.clientY - startY : event.clientX - startX;
+  const carries = (main, cross) => {
+    if (!host.movable) return false;
+    const level = Math.abs(cross) > Math.abs(main);
+    if (host.axis === "x") return level ? fromHandle : main > 0;
+    return fromHandle && (host.centred || level);
+  };
   const move = (event) => {
     if (event.pointerId !== pointer) return;
     if (!host.isOpen) {
@@ -176,7 +307,20 @@ function attachGestures(host) {
       const main = along(event);
       const cross = across(event);
       if (Math.abs(main) < SLOP && Math.abs(cross) < SLOP) return;
-      if (Math.abs(cross) > Math.abs(main)) {
+      if (carries(main, cross)) {
+        mode = "move";
+        host.suppressClick = true;
+        host.hold();
+        try {
+          element.setPointerCapture(event.pointerId);
+        } catch {
+        }
+        window.getSelection()?.removeAllRanges();
+        startX = event.clientX;
+        startY = event.clientY;
+        sideways.reset();
+        upright.reset();
+      } else if (Math.abs(cross) > Math.abs(main)) {
         if (host.axis === "y" && host.peekSwipe?.canStart()) {
           mode = "peek";
           try {
@@ -225,6 +369,11 @@ function attachGestures(host) {
       event.preventDefault();
       sideways.add(event.clientX);
       host.peekSwipe?.drag(event.clientX - startX);
+    } else if (mode === "move") {
+      event.preventDefault();
+      sideways.add(event.clientX);
+      upright.add(event.clientY);
+      host.carry(event.clientX - startX, event.clientY - startY);
     }
   };
   const end = (event) => {
@@ -234,6 +383,10 @@ function attachGestures(host) {
     if (was === "sheet") {
       host.release(event.type === "pointercancel" ? 0 : tracker.velocity, project, event.timeStamp - began);
     } else if (was === "peek") host.peekSwipe?.release(event.clientX - startX, sideways.velocity);
+    else if (was === "move") {
+      if (event.type === "pointercancel") host.put(0, 0, 0, 0);
+      else host.put(event.clientX - startX, event.clientY - startY, sideways.velocity, upright.velocity);
+    }
   };
   const stop = () => {
     pointer = -1;
@@ -251,6 +404,7 @@ function attachGestures(host) {
         stop();
         if (was === "sheet") host.release(0, () => 0);
         else if (was === "peek") host.peekSwipe?.release(0, 0);
+        else if (was === "move") host.put(0, 0, 0, 0);
       }
       host.suppressClick = false;
       const target = event.target;
@@ -323,7 +477,7 @@ function attachGestures(host) {
   element.addEventListener(
     "touchmove",
     (event) => {
-      if (mode === "sheet" || mode === "peek") {
+      if (mode === "sheet" || mode === "peek" || mode === "move") {
         if (event.cancelable) event.preventDefault();
         return;
       }
@@ -337,6 +491,10 @@ function attachGestures(host) {
         if (host.axis === "y" && main < 0 && Math.abs(dy) >= Math.abs(dx) && body.scrollTop <= 0 && host.canDrag) {
           event.preventDefault();
         }
+        return;
+      }
+      if (carries(main, cross)) {
+        event.preventDefault();
         return;
       }
       if (Math.abs(cross) > Math.abs(main)) {
@@ -481,6 +639,9 @@ function unlockScroll() {
 }
 var painted = /* @__PURE__ */ new Map();
 var lastLift = 0;
+function resetPage() {
+  paintPage(0, null);
+}
 function paintPage(lift, options) {
   if (lift === lastLift && (lift === 0 || options)) return;
   lastLift = lift;
@@ -491,7 +652,7 @@ function paintPage(lift, options) {
     root.classList.remove("lg-sheet-stepped-back");
     return;
   }
-  const { scale = 0.065, offset = 12, radius = 12, dim = 0 } = options;
+  const { scale = 0.065, offset = 12, radius = 12, dim = 0, tilt = 0 } = options;
   if (!painted.size) {
     for (const element of stepBackTargets(options)) {
       painted.set(element, element.style.cssText);
@@ -506,7 +667,8 @@ function paintPage(lift, options) {
     }
     root.classList.add("lg-sheet-stepped-back");
   }
-  const transform = `translate3d(0, ${lift * offset}px, 0) scale(${1 - lift * scale})`;
+  const lean = tilt ? `perspective(${Math.round(window.innerHeight * 1.4)}px) ` : "";
+  const transform = `${lean}translate3d(0, ${lift * offset}px, 0) scale(${1 - lift * scale})${tilt ? ` rotateX(${lift * tilt}deg)` : ""}`;
   for (const element of painted.keys()) {
     element.style.transform = transform;
     if (dim) element.style.filter = `brightness(${1 - lift * dim})`;
@@ -1380,7 +1542,14 @@ var DEFAULT_DETENTS = ["medium", "large"];
 var SPRINGS = {
   open: { response: 0.34, dampingRatio: 1 },
   detent: { response: 0.34, dampingRatio: 1 },
-  close: { response: 0.3, dampingRatio: 1 }
+  close: { response: 0.3, dampingRatio: 1 },
+  move: { response: 0.42, dampingRatio: 0.86 }
+};
+var MOVE_LABELS = {
+  bottom: "Move to the bottom",
+  left: "Move to the left",
+  right: "Move to the right",
+  center: "Move to the middle"
 };
 var FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"]), [contenteditable]';
 var sequence = 0;
@@ -1408,6 +1577,28 @@ var Sheet = class {
   /** Where it rests when it stopped between detents (`stops: 'anywhere'`), or null at a detent. */
   free = null;
   mode = "bottom";
+  /** Where it was put, by the option, a drag or `moveTo()`. */
+  place = "bottom";
+  /** It was moved to the bottom, so a wide screen doesn't turn it into a card again. */
+  stay = false;
+  /** How far it still is from its place while it moves to another one. */
+  shift = { x: 0, y: 0, fade: 0 };
+  shiftX;
+  shiftY;
+  shiftFade;
+  spot = null;
+  /** The shadow of a floating sheet, whose own is cut off together with its edges. */
+  shade = null;
+  corner = 28;
+  /** How far the page had stepped back before it moved to another place. */
+  looking = 0;
+  /** The theme what's behind it asked for, over the page's own. */
+  scheme = null;
+  liftBefore = 0;
+  lastLift = 0;
+  arrived = [];
+  /** Where it was when a drag to another place began. */
+  caught = null;
   opened = false;
   closing = null;
   resolveClose = null;
@@ -1443,11 +1634,31 @@ var Sheet = class {
       ...SPRINGS.open,
       onRest: (value) => this.rested(value)
     });
+    const shifted = (axis, precision) => createSpring(
+      0,
+      (value) => {
+        this.shift[axis] = value;
+        if (this.opened) this.paint(this.spring.value);
+      },
+      { ...SPRINGS.move, precision, onRest: () => this.settled() }
+    );
+    this.shiftX = shifted("x", 0.1);
+    this.shiftY = shifted("y", 0.1);
+    this.shiftFade = shifted("fade", 4e-3);
+    this.place = options.placement ?? "bottom";
     this.element.addEventListener("keydown", (event) => this.onKey(event), { signal: this.listeners.signal });
     this.detachGestures = attachGestures(this);
     this.stopKeyboard = watchKeyboard(this.element, () => this.options.keyboard !== false && this.opened);
     this.resizeObserver = new ResizeObserver(() => this.remeasure());
     window.addEventListener("resize", () => this.remeasure(), { signal: this.listeners.signal, passive: true });
+    window.addEventListener("scroll", () => this.lookSoon(), {
+      signal: this.listeners.signal,
+      passive: true,
+      capture: true
+    });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => this.lookSoon(0), {
+      signal: this.listeners.signal
+    });
     this.apply();
     this.update();
     if (options.open !== false) void this.open();
@@ -1461,7 +1672,13 @@ var Sheet = class {
   // ---------------------------------------------------------------------------------------------------- options
   setOptions(options) {
     const contentChanged = "content" in options && options.content !== this.options.content;
+    if (options.placement && options.placement !== this.options.placement) {
+      this.options = { ...this.options, placement: options.placement };
+      void this.moveTo(options.placement);
+    }
+    const behind = "stepBack" in options && options.stepBack !== this.options.stepBack;
     this.options = { ...this.options, ...options };
+    if (behind && topSheet() === this) resetPage();
     this.apply();
     if (contentChanged) this.update();
     this.remeasure(true);
@@ -1483,13 +1700,14 @@ var Sheet = class {
     element.classList.add("lg-sheet", ...extra);
     this.extraClasses = extra;
     element.setAttribute("aria-label", options.label);
-    element.style.colorScheme = glass.theme && glass.theme !== "auto" ? glass.theme : "";
+    if (glass.adapt === false || glass.theme && glass.theme !== "auto") this.scheme = null;
+    element.style.colorScheme = glass.theme && glass.theme !== "auto" ? glass.theme : this.scheme ?? "";
     const tokens = {
       "--lg-sheet-background": glass.background,
       "--lg-sheet-transparency": glass.transparency === void 0 ? void 0 : String(clamp(glass.transparency, 0, 100)),
       "--lg-sheet-blur": glass.blur === void 0 ? void 0 : `${glass.blur}px`,
       "--lg-sheet-radius": glass.radius,
-      "--lg-sheet-width": options.wide?.width
+      "--lg-sheet-width": options.size ?? options.wide?.width
     };
     for (const [name, value] of Object.entries(glass.colors ?? {})) tokens[`--lg-sheet-${name}`] = value;
     for (const [name, value] of Object.entries(tokens)) {
@@ -1500,7 +1718,8 @@ var Sheet = class {
     if (backdrop.color) this.backdrop.style.setProperty("--lg-sheet-backdrop-color", backdrop.color);
     else this.backdrop.style.removeProperty("--lg-sheet-backdrop-color");
     element.classList.toggle("lg-sheet--no-rim", glass.rim === false);
-    element.classList.toggle("lg-sheet--clear", glass.transparency === 100);
+    element.classList.toggle("lg-sheet--clear", glass.transparency === 100 && !glass.blur);
+    this.lookSoon(0);
     this.rims.sync(glass.rim === false ? [] : [element]);
     this.applyGrabber();
     if (options.bar !== this.applied.bar) {
@@ -1538,13 +1757,18 @@ var Sheet = class {
     grabber.hidden = setting === false;
     grabber.className = "lg-sheet__grabber";
     const config = typeof setting === "object" ? setting : {};
-    const cycles = (config.cycles ?? true) && this.detents.length > 1;
+    const moves = this.movable && this.mode !== "bottom";
+    const cycles = moves || (config.cycles ?? true) && this.detents.length > 1;
     if (!(grabber instanceof HTMLButtonElement)) return;
     grabber.type = "button";
     grabber.tabIndex = cycles ? 0 : -1;
     grabber.toggleAttribute("aria-hidden", !cycles);
     grabber.onclick = (event) => {
       if (!cycles || event.detail && this.suppressClick) return;
+      if (this.movable && this.mode !== "bottom") {
+        void this.moveTo(this.nextPlace());
+        return;
+      }
       const top = this.detents.length - 1;
       void this.setDetent(this.index === top ? 0 : top);
     };
@@ -1553,6 +1777,12 @@ var Sheet = class {
   labelGrabber() {
     const setting = this.options.grabber;
     const config = typeof setting === "object" ? setting : {};
+    if (this.movable && this.mode !== "bottom") {
+      const next = this.nextPlace();
+      this.grabber.removeAttribute("aria-expanded");
+      this.grabber.setAttribute("aria-label", config.moveLabel?.(next) ?? MOVE_LABELS[next]);
+      return;
+    }
     const expanded = this.index === this.detents.length - 1;
     this.grabber.setAttribute("aria-expanded", String(expanded));
     this.grabber.setAttribute(
@@ -1570,25 +1800,168 @@ var Sheet = class {
   }
   setMode() {
     const wide = this.options.wide;
-    const mode = isWide(wide, this.viewport.width) ? wide?.layout ?? "card" : "bottom";
-    const changed = mode !== this.mode;
+    const { place } = this;
+    let mode = "bottom";
+    let side = "right";
+    let gestures = false;
+    if (place === "left" || place === "right") {
+      mode = "panel";
+      side = place;
+    } else if (place === "center") mode = "card";
+    else if (!this.stay && isWide(wide, this.viewport.width)) {
+      mode = wide?.layout ?? "card";
+      gestures = wide?.gestures === true;
+      const rtl = getComputedStyle(document.documentElement).direction === "rtl";
+      side = wide?.side ?? (rtl ? "left" : "right");
+    }
     this.mode = mode;
-    if (!changed && this.element.classList.contains(`lg-sheet--${mode}`)) return;
-    const gestures = mode !== "bottom" && wide?.gestures === true;
-    const element = this.element;
-    element.classList.toggle("lg-sheet--bottom", mode === "bottom");
-    element.classList.toggle("lg-sheet--card", mode === "card");
-    element.classList.toggle("lg-sheet--panel", mode === "panel");
-    element.classList.toggle("lg-sheet--wide-gestures", gestures);
-    const rtl = getComputedStyle(document.documentElement).direction === "rtl";
-    const side = wide?.side ?? (rtl ? "left" : "right");
-    element.classList.toggle("lg-sheet--left", mode === "panel" && side === "left");
+    const { classList } = this.element;
+    classList.toggle("lg-sheet--bottom", mode === "bottom");
+    classList.toggle("lg-sheet--card", mode === "card");
+    classList.toggle("lg-sheet--panel", mode === "panel");
+    classList.toggle("lg-sheet--wide-gestures", gestures);
+    classList.toggle("lg-sheet--left", mode === "panel" && side === "left");
+    classList.toggle("lg-sheet--placed", place !== "bottom");
+    classList.toggle("lg-sheet--movable", this.movable);
     this.backdrop.classList.toggle("lg-sheet-backdrop--wide", mode !== "bottom");
     this.peeks?.setWide(mode === "card");
+    this.applyGrabber();
+  }
+  // ---------------------------------------------------------------------------------------------------- places
+  get placement() {
+    if (this.mode === "bottom") return "bottom";
+    if (this.mode === "card") return "center";
+    return this.sideSign < 0 ? "left" : "right";
+  }
+  /** The places it can be dragged to, with the one it's at. */
+  get places() {
+    const { movable, placement = "bottom" } = this.options;
+    if (!movable) return [];
+    if (movable === true)
+      return placement === "left" || placement === "right" ? ["left", "right"] : ["left", "center", "right", "bottom"];
+    return movable;
+  }
+  get movable() {
+    return this.places.length > 0;
+  }
+  get centred() {
+    return this.mode === "card";
+  }
+  nextPlace() {
+    const { places, placement } = this;
+    return places[(places.indexOf(placement) + 1) % places.length] ?? placement;
+  }
+  /** What's on screen of it, as it looks now. */
+  get visible() {
+    const box = this.element.getBoundingClientRect();
+    const room = this.contained ? this.container.getBoundingClientRect() : new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    const top = Math.max(box.top, room.top);
+    const bottom = Math.min(box.bottom, room.bottom);
+    return { x: box.left + box.width / 2, y: (top + bottom) / 2, width: box.width, height: bottom - top };
+  }
+  moveTo(placement, speed = { x: 0, y: 0 }) {
+    const from = this.placement;
+    const before = this.opened ? this.visible : null;
+    this.liftBefore = this.lastLift;
+    this.place = placement;
+    this.stay = placement === "bottom";
+    this.setMode();
+    if (!before || this.closing) return Promise.resolve();
+    this.held = false;
+    this.element.classList.remove("lg-sheet--dragging");
+    this.measure();
+    this.shift.x = this.shift.y = this.shift.fade = 0;
+    this.index = clamp(this.index, 0, Math.max(0, this.heightsPx.length - 1));
+    this.free = null;
+    this.spring.set(this.simple || this.mode === "panel" ? this.full : this.restingHeight());
+    this.body.classList.toggle("lg-sheet__body--scrolls", this.scrolls);
+    const after = this.visible;
+    const reshaped = Math.abs(after.width - before.width) > 2 || Math.abs(after.height - before.height) > 2;
+    const tune = this.options.springs?.move ?? SPRINGS.move;
+    for (const [spring, start, velocity] of [
+      [this.shiftX, before.x - after.x, speed.x],
+      [this.shiftY, before.y - after.y, speed.y],
+      [this.shiftFade, reshaped ? 1 : 0, 0]
+    ]) {
+      spring.tune(tune);
+      spring.set(start);
+      spring.to(0, velocity);
+    }
+    this.mark(null);
+    refresh();
+    if (from !== this.placement) {
+      this.element.dispatchEvent(
+        new CustomEvent("lg-sheet:placement", { bubbles: true, detail: { placement: this.placement } })
+      );
+      this.options.onPlacement?.(this.placement, this);
+    }
+    return new Promise((resolve) => {
+      this.arrived.push(resolve);
+      this.settled();
+    });
+  }
+  settled() {
+    if (this.shiftX.moving || this.shiftY.moving || this.shiftFade.moving) return;
+    this.lookSoon(0);
+    for (const done of this.arrived.splice(0)) done();
+  }
+  /** The place a drag of this much would take it to. */
+  placeAt(dx, dy) {
+    const { places, placement } = this;
+    const { width, height } = this.viewport;
+    const row = ["left", "center", "right"].filter((other) => places.includes(other) || other === placement);
+    const down = places.includes("bottom") && dy > height * 0.22 && dy > Math.abs(dx);
+    if (down) return "bottom";
+    if (placement === "bottom") {
+      if (Math.abs(dx) > width * 0.2 && places.includes(dx < 0 ? "left" : "right")) return dx < 0 ? "left" : "right";
+      return dy < -height * 0.3 && places.includes("center") ? "center" : "bottom";
+    }
+    const at = row.indexOf(placement);
+    const steps = Math.abs(dx) > width * 0.5 ? 2 : Math.abs(dx) > width * 0.18 ? 1 : 0;
+    return row[clamp(at + Math.sign(dx) * steps, 0, row.length - 1)] ?? placement;
+  }
+  /** Shows where it would land, or nothing when that's where it already is. */
+  mark(placement) {
+    if (!placement || placement === this.placement) {
+      this.spot?.classList.remove("lg-sheet-spot--on");
+      return;
+    }
+    if (!this.spot) {
+      this.spot = document.createElement("div");
+      this.spot.setAttribute("aria-hidden", "true");
+      this.layer.insertBefore(this.spot, this.element);
+      this.spot.className = "lg-sheet-spot";
+      void this.spot.offsetWidth;
+    }
+    this.spot.style.setProperty("--lg-sheet-width", this.options.size ?? "");
+    this.spot.className = `lg-sheet-spot lg-sheet-spot--${placement} lg-sheet-spot--on`;
+  }
+  carry(dx, dy) {
+    if (this.closing || !this.opened) return;
+    this.caught ??= { x: this.shift.x, y: this.shift.y };
+    const side = this.mode === "panel";
+    const drop = this.places.includes("bottom") || !side;
+    this.shiftX.set(this.caught.x + dx);
+    this.shiftY.set(
+      this.caught.y + (drop ? dy : Math.sign(dy) * rubber(Math.abs(dy), this.viewport.height, this.rubber) * 0.3)
+    );
+    this.mark(this.placeAt(dx, dy));
+  }
+  put(dx, dy, vx, vy) {
+    this.held = false;
+    this.caught = null;
+    this.element.classList.remove("lg-sheet--dragging");
+    if (this.closing || !this.opened) return;
+    const to = this.placeAt(dx + vx * 0.16, dy + vy * 0.16);
+    if (this.centred && to === "center" && this.dismissible && vy > FLICK) {
+      void this.close();
+      return;
+    }
+    void this.moveTo(to, { x: vx, y: vy });
   }
   /** Card and panel without gestures have one size and no detents. */
   get simple() {
-    return this.mode !== "bottom" && this.options.wide?.gestures !== true;
+    return this.mode !== "bottom" && !this.element.classList.contains("lg-sheet--wide-gestures");
   }
   /** The panel moves sideways. */
   get axis() {
@@ -1596,6 +1969,86 @@ var Sheet = class {
   }
   get sideSign() {
     return this.element.classList.contains("lg-sheet--left") ? -1 : 1;
+  }
+  // ---------------------------------------------------------------------------------------------------- readable
+  /** Look again at what's behind it, not more often than needed. */
+  lookSoon = (wait = 160) => {
+    if (this.looking || !this.opened) return;
+    this.looking = window.setTimeout(() => {
+      this.looking = 0;
+      this.adapt();
+    }, wait);
+  };
+  /** How dark the backdrop will be. */
+  get dimAtRest() {
+    return this.blocking ? this.options.backdrop?.dim ?? 0.3 : 0;
+  }
+  get visibleArea() {
+    const { x, y, width, height } = this.visible;
+    return new DOMRect(x - width / 2, y - height / 2, width, height);
+  }
+  /** Where it will be once it rests, so what's on it doesn't change colour on the way there. */
+  get restingArea() {
+    const { element } = this;
+    const room = this.contained ? this.container.getBoundingClientRect() : new DOMRect(0, 0, 0, 0);
+    const left = room.left + element.offsetLeft;
+    if (this.mode !== "bottom")
+      return new DOMRect(left, room.top + element.offsetTop, element.offsetWidth, element.offsetHeight);
+    const height = this.restingHeight();
+    const bottom = this.contained ? room.bottom : window.innerHeight;
+    return new DOMRect(left, bottom - height, element.offsetWidth, height);
+  }
+  /** The colours of text and glass in one theme, as the page's own styles make them. */
+  ink(scheme) {
+    const probe = document.createElement("span");
+    probe.style.cssText = `position:absolute;visibility:hidden;color-scheme:${scheme};color:var(--lg-sheet-text,var(--_lg-text));background-color:var(--lg-sheet-background,var(--_lg-surface))`;
+    this.element.append(probe);
+    const { color, backgroundColor } = getComputedStyle(probe);
+    const ink = { text: brightnessOf(color), surface: brightnessOf(backgroundColor) };
+    probe.remove();
+    return ink;
+  }
+  adapt() {
+    const { element } = this;
+    const glass = this.options.glass ?? {};
+    if (!this.opened || this.closing) return;
+    const asked = clamp(
+      glass.transparency ?? (Number(getComputedStyle(element).getPropertyValue("--lg-sheet-transparency")) || 14),
+      0,
+      100
+    );
+    const wanted = 1 - asked / 100;
+    const show = (tint2) => {
+      const clear = 1 - tint2;
+      if (tint2 > wanted + 0.01) element.style.setProperty("--lg-sheet-transparency", String(Math.round(clear * 100)));
+      else if (glass.transparency === void 0) element.style.removeProperty("--lg-sheet-transparency");
+      else element.style.setProperty("--lg-sheet-transparency", String(asked));
+      element.style.setProperty("--lg-sheet-clear", (asked / 100).toFixed(2));
+    };
+    if (glass.adapt === false) {
+      show(wanted);
+      return;
+    }
+    const area = this.held ? this.visibleArea : this.restingArea;
+    const behind = lookBehind(area, this.element, this.dimAtRest, () => this.lookSoon());
+    if (!behind) {
+      show(Math.max(wanted, 0.55));
+      return;
+    }
+    const own = glass.theme && glass.theme !== "auto" ? glass.theme : null;
+    const usual = matchMedia("(prefers-color-scheme: dark)").matches && this.pageIsDark() ? "dark" : "light";
+    const now = own ?? this.scheme ?? usual;
+    const inks = own ? { [own]: this.ink(own) } : { light: this.ink("light"), dark: this.ink("dark") };
+    const { scheme, tint } = judge(behind, inks, wanted, now);
+    if (!own) {
+      this.scheme = scheme === usual ? null : scheme;
+      element.style.colorScheme = this.scheme ?? "";
+    }
+    show(tint);
+  }
+  /** Whether the page itself follows the system into the dark. */
+  pageIsDark() {
+    return getComputedStyle(this.container).colorScheme.includes("dark");
   }
   // ---------------------------------------------------------------------------------------------------- content
   update() {
@@ -1620,7 +2073,8 @@ var Sheet = class {
     if (!this.element.isConnected) return;
     const { height: viewport, width } = this.viewport;
     if (this.contained && this.opened) this.layer.style.setProperty("--lg-sheet-vh", `${viewport}px`);
-    if (isWide(this.options.wide, width) !== (this.mode !== "bottom")) this.setMode();
+    if (this.place === "bottom" && !this.stay && isWide(this.options.wide, width) !== (this.mode !== "bottom"))
+      this.setMode();
     if (this.mode === "panel") {
       const panel = this.element.offsetWidth;
       this.full = panel;
@@ -1629,6 +2083,7 @@ var Sheet = class {
     }
     const full = this.element.offsetHeight || viewport * 0.9;
     this.full = full;
+    this.corner = this.floats ? parseFloat(getComputedStyle(this.element).borderTopLeftRadius) || 0 : 0;
     if (this.simple) {
       this.heightsPx = [full];
       return;
@@ -1684,40 +2139,49 @@ var Sheet = class {
     const top = this.heightsPx.at(-1) ?? this.full;
     const first = this.heightsPx[0] ?? top;
     const lift = this.stackLift;
-    const shrink = lift ? ` scale(${1 - 0.05 * lift})` : "";
+    const { x: sx, y: sy, fade } = this.shift;
+    const small = (1 - 0.05 * lift) * (1 - 0.05 * fade);
+    const shrink = small === 1 ? "" : ` scale(${small})`;
+    const seen = 1 - 0.45 * clamp(fade, 0, 1);
     if (this.mode === "panel") {
       const off = Math.max(0, this.full - value) * this.sideSign;
-      element.style.transform = `translate3d(${off}px, 0, 0)${shrink}`;
-      element.style.opacity = "";
+      element.style.transform = `translate3d(${off + sx}px, ${sy}px, 0)${shrink}`;
+      element.style.opacity = seen === 1 ? "" : String(seen);
     } else if (this.simple) {
       const p = clamp(value / Math.max(1, this.full), 0, 1.2);
-      element.style.transform = `translate3d(0, ${(1 - Math.min(p, 1)) * 28 - 10 * lift}px, 0) scale(${0.94 + 0.06 * p - 0.05 * lift})`;
-      element.style.opacity = String(clamp(p * 1.6, 0, 1) * (1 - 0.25 * lift));
+      element.style.transform = `translate3d(${sx}px, ${(1 - Math.min(p, 1)) * 28 - 10 * lift + sy}px, 0) scale(${(0.94 + 0.06 * p - 0.05 * lift) * (1 - 0.05 * fade)})`;
+      element.style.opacity = String(clamp(p * 1.6, 0, 1) * (1 - 0.25 * lift) * seen);
     } else {
       const offset2 = Math.max(0, this.full - value);
-      element.style.transform = `translate3d(0, ${offset2 - 10 * lift}px, 0)${shrink}`;
-      element.style.opacity = lift ? String(1 - 0.25 * lift) : "";
+      element.style.transform = `translate3d(${sx}px, ${offset2 - 10 * lift + sy}px, 0)${shrink}`;
+      element.style.opacity = lift || fade ? String((1 - 0.25 * lift) * seen) : "";
     }
     let modal = 0;
     if (this.options.modal !== false) modal = clamp(value / Math.max(1, first), 0, 1);
     else if (this.options.modalFrom !== void 0 && !this.simple) {
       const at = clamp(this.options.modalFrom, 0, this.heightsPx.length - 1);
-      const from = at > 0 ? this.heightsPx[at - 1] : 0;
-      modal = clamp((value - from) / Math.max(1, this.heightsPx[at] - from), 0, 1);
+      const from2 = at > 0 ? this.heightsPx[at - 1] : 0;
+      modal = clamp((value - from2) / Math.max(1, this.heightsPx[at] - from2), 0, 1);
     } else if (this.options.modalFrom !== void 0) modal = clamp(value / Math.max(1, first), 0, 1);
     this.backdrop.style.opacity = String(modal * (this.options.backdrop?.dim ?? 0.3));
     this.backdrop.classList.toggle("lg-sheet-backdrop--live", modal > 0.01);
     let pageLift = 0;
+    const from = this.heightsPx.length > 1 ? this.heightsPx[this.heightsPx.length - 2] : 0;
+    const reaches = !this.simple && this.mode !== "panel" && top >= this.full - 2;
+    const last = reaches ? clamp((value - from) / Math.max(1, top - from), 0, 1) : 0;
+    this.paintFloat(value, this.heightsPx.length > 1 ? last : Number(reaches));
     if (topSheet() === this) {
       const stepBack = this.stepBackOptions;
-      if (stepBack && !this.simple && this.mode !== "panel" && top >= this.full - 2) {
-        const from = this.heightsPx.length > 1 ? this.heightsPx[this.heightsPx.length - 2] : 0;
-        pageLift = clamp((value - from) / Math.max(1, top - from), 0, 1);
-      }
+      if (stepBack?.start === "open")
+        pageLift = clamp(value / Math.max(1, reaches || this.simple ? this.full : top), 0, 1);
+      else if (stepBack) pageLift = last;
+      if (stepBack && fade > 0) pageLift += (this.liftBefore - pageLift) * clamp(fade, 0, 1);
+      this.lastLift = pageLift;
       const under = below(this);
       if (under) under.stepBack(pageLift);
       else paintPage(pageLift, stepBack);
     }
+    this.lookSoon();
     const offset = Math.max(0, this.full - value);
     element.classList.toggle("lg-sheet--at-top", value >= top - 2 && this.heightsPx.length > 0);
     this.peeks?.place(this.mode === "bottom" ? offset : 0, value / Math.max(1, top));
@@ -1730,9 +2194,53 @@ var Sheet = class {
       element
     });
   }
+  get floats() {
+    return Boolean(this.options.float) && this.mode === "bottom" && !this.peeks;
+  }
+  /**
+   * Floating: the sheet keeps its width, so nothing on it moves, and its edges are cut back instead. `grown` is 0
+   * while it floats and 1 when it reaches the edges.
+   */
+  paintFloat(value, grown) {
+    const { element, floats } = this;
+    const rim = element.querySelector(":scope > .lg-sheet__rim");
+    element.classList.toggle("lg-sheet--floating", floats);
+    if (!floats) {
+      if (element.style.clipPath) {
+        element.style.clipPath = "";
+        if (rim) rim.style.cssText = "";
+      }
+      this.shade?.remove();
+      this.shade = null;
+      return;
+    }
+    const { float } = this.options;
+    const { gap = 10, radius = this.corner + 8 } = typeof float === "object" ? float : {};
+    element.style.setProperty("--_lg-float-gap", `${gap}px`);
+    const space = gap * (1 - grown);
+    const top = radius + (this.corner - radius) * grown;
+    const bottom = radius * (1 - grown);
+    const under = Math.max(0, this.full - value) + space;
+    element.style.clipPath = `inset(0 ${space}px ${under}px ${space}px round ${top}px ${top}px ${bottom}px ${bottom}px)`;
+    if (rim) {
+      rim.style.inset = `0 ${space}px ${under}px ${space}px`;
+      rim.style.borderRadius = `${top}px ${top}px ${bottom}px ${bottom}px`;
+    }
+    if (!this.shade) {
+      this.shade = document.createElement("div");
+      this.shade.className = "lg-sheet-shade";
+      this.layer.insertBefore(this.shade, element);
+    }
+    const shade = this.shade.style;
+    shade.width = `${Math.max(0, element.offsetWidth - space * 2)}px`;
+    shade.height = `${Math.max(0, value - space)}px`;
+    shade.borderRadius = `${top}px ${top}px ${bottom}px ${bottom}px`;
+    shade.transform = `translate3d(${this.shift.x}px, ${this.shift.y - space}px, 0)`;
+    shade.opacity = element.style.opacity || "1";
+  }
   get stepBackOptions() {
-    const setting = this.options.stepBack ?? true;
-    if (setting === false || this.options.modal === false) return null;
+    const setting = this.options.stepBack ?? this.options.modal !== false;
+    if (setting === false) return null;
     const options = setting === true ? {} : setting;
     if (this.contained && !options.targets) {
       const layer = this.layer;
@@ -1819,7 +2327,9 @@ var Sheet = class {
         const focus = this.element.querySelector("[autofocus]");
         (focus ?? this.element).focus({ preventScroll: true });
       });
-      return this.settle(index, 0, "open");
+      const done = this.settle(index, 0, "open");
+      this.adapt();
+      return done;
     }
     return this.settle(index);
   }
@@ -1862,6 +2372,7 @@ var Sheet = class {
     return new Promise((resolve) => this.waiters.push(resolve));
   }
   rested(value) {
+    this.lookSoon(0);
     if (this.closing && value <= 0.5) {
       this.finishClose();
       return;
@@ -1913,6 +2424,13 @@ var Sheet = class {
       else paintPage(0, null);
     }
     this.peeks?.unmount();
+    for (const spring of [this.shiftX, this.shiftY, this.shiftFade]) spring.stop();
+    this.shift.x = this.shift.y = this.shift.fade = 0;
+    this.settled();
+    this.spot?.remove();
+    this.spot = null;
+    this.shade?.remove();
+    this.shade = null;
     this.element.remove();
     this.backdrop.remove();
     wantsScrollLock(this, false);
@@ -1920,6 +2438,7 @@ var Sheet = class {
   }
   destroy() {
     this.spring.stop();
+    clearTimeout(this.looking);
     const wasOpen = this.opened;
     this.detach();
     this.listeners.abort();
@@ -1940,6 +2459,8 @@ var Sheet = class {
     if (this.closing) return;
     this.held = true;
     this.spring.stop();
+    this.shiftX.stop();
+    this.shiftY.stop();
     this.element.classList.add("lg-sheet--dragging");
   }
   drag(value) {
@@ -1960,14 +2481,24 @@ var Sheet = class {
     const projected = value + project2(velocity);
     const smallest = this.heightsPx[0] ?? this.full;
     const top = this.heightsPx.length - 1;
-    const flick = Math.abs(velocity) > FLICK || Math.abs(velocity) > QUICK && duration < QUICK_MS;
+    const way = this.options.flick ?? "ends";
+    const flick = way !== "none" && (Math.abs(velocity) > FLICK || Math.abs(velocity) > QUICK && duration < QUICK_MS);
+    const single = this.mode === "panel" || this.simple;
+    if (flick && way === "next" && !single) {
+      const next = velocity > 0 ? this.heightsPx.findIndex((height) => height > value + 2) : this.heightsPx.findLastIndex((height) => height < value - 2);
+      if (next >= 0) void this.settle(next, velocity);
+      else if (velocity > 0) void this.settle(top, velocity);
+      else if (this.dismissible) void this.close(velocity);
+      else void this.settle(0, velocity);
+      return;
+    }
     if (flick && velocity < 0) {
       if (this.dismissible) void this.close(velocity);
       else void this.settle(0, velocity);
       return;
     }
     if (flick && velocity > 0) {
-      void this.settle(this.mode === "panel" || this.simple ? 0 : top, velocity);
+      void this.settle(single ? 0 : top, velocity);
       return;
     }
     if (this.dismissible && projected < smallest * 0.5) {
@@ -1999,11 +2530,27 @@ var Sheet = class {
     return true;
   }
   // ---------------------------------------------------------------------------------------------------- keys
+  dismiss() {
+    if (this.dismissible) void this.close();
+  }
   onKey(event) {
+    if (event.key === "Escape" && this.closing && !event.defaultPrevented) {
+      event.stopPropagation();
+      below(this)?.dismiss();
+      return;
+    }
     if (event.key === "Escape" && this.dismissible && !event.defaultPrevented) {
       event.stopPropagation();
       void this.close();
       return;
+    }
+    if (event.target === this.grabber && this.movable) {
+      const to = { ArrowLeft: "left", ArrowRight: "right", ArrowDown: "bottom", ArrowUp: "center" }[event.key];
+      if (to && to !== this.placement && this.places.includes(to)) {
+        event.preventDefault();
+        void this.moveTo(to);
+        return;
+      }
     }
     if (event.key !== "Tab" || !this.blocking) return;
     const focusable = Array.from(this.element.querySelectorAll(FOCUSABLE)).filter(
@@ -2041,4 +2588,3 @@ export {
   rubberBand,
   rubberBanded
 };
-//# sourceMappingURL=index.js.map

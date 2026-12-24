@@ -31,6 +31,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - Pictures grow out of the grid and shrink back into it.
 - Swipe from anywhere on the screen, not only on the picture. Past the last one you go back.
 - Pull down to close, up for details that follow your finger, double-tap or pinch to zoom, scrub along the filmstrip.
+- `remove()` lets the picture fall into the button that was pressed, opens the bin for it and goes on to the next. `confirmFrom` asks first, from the same button. A selection in the grid falls in the same way with `toss()`.
 - Every movement is a spring you can catch midway.
 
 **Videos and GIFs**
@@ -112,6 +113,7 @@ Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-ra
 | `src/layout.ts` | Where every picture goes, and which one is where. No DOM |
 | `src/grid.ts` | Tiles, zooming, selecting, keyboard |
 | `src/viewer.ts` | The viewer: gestures, details, filmstrip |
+| `src/toss.ts` | Falling into the bin |
 | `src/film.ts` | The strip of small pictures under the viewer |
 | `src/player.ts`, `src/gif.ts` | Video and GIF players, their controls, and reading GIF files |
 | `src/header.ts`, `src/filters.ts`, `src/menu.ts` | The top of a library |

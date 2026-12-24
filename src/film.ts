@@ -10,13 +10,15 @@ const ROOM = 9;
  * The strip of small pictures. Its position is a number that can lie between two pictures, so while one is swiped to
  * the next the strip moves with it. Only the frames near the middle exist.
  */
-export function createFilm(items: readonly Photo[], pick: (index: number, scrubbing: boolean) => void) {
+export function createFilm(all: readonly Photo[], pick: (index: number, scrubbing: boolean) => void) {
   const element = make('div', 'sbx-strip');
   element.setAttribute('aria-hidden', 'true');
   const film = make('div', 'sbx-film');
   element.append(film);
   const frames = new Map<number, HTMLElement>();
-  const wide = items.map((item) => clamp((item.width / item.height) * 42, SMALL, 84) - SMALL);
+  let items = all;
+  const widths = () => items.map((item) => clamp((item.width / item.height) * 42, SMALL, 84) - SMALL);
+  let wide = widths();
 
   let position = 0;
   /** 1 when the current picture is wide with room around it, 0 while scrubbing, when all are equally small. */
@@ -153,6 +155,16 @@ export function createFilm(items: readonly Photo[], pick: (index: number, scrubb
     /** Glide to a picture that was picked some other way. */
     glide(at: number) {
       if (!scrubbing) move.to({ p: at, o: 1 });
+    },
+    /** One was taken out or put back. */
+    setItems(next: readonly Photo[], at: number) {
+      items = next;
+      wide = widths();
+      for (const frame of frames.values()) frame.remove();
+      frames.clear();
+      scrubbing = false;
+      position = at;
+      this.measure();
     },
     measure() {
       half = element.clientWidth / 2;

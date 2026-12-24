@@ -1,6 +1,8 @@
 import { filePreview, pdfFile, textFile } from '../src/files/index.js';
 import {
+  confirmFrom,
   type Grid,
+  icons,
   type Look,
   mountBackGesture,
   mountGrid,
@@ -155,6 +157,18 @@ function album(number: number) {
       viewer = openViewer(grid!, {
         index,
         look,
+        actions: [
+          {
+            id: 'delete',
+            label: 'Delete',
+            icon: icons.bin,
+            place: 'end',
+            run: async (item, opened, from) => {
+              if (!(await confirmFrom(from, { message: 'Really delete it?', action: 'Delete picture', look }))) return;
+              await opened.remove(() => grid?.setItems(grid.items.filter((other) => other.id !== item.id)));
+            },
+          },
+        ],
         float: true,
         info: (item) => {
           const facts = document.createElement('div');

@@ -309,14 +309,12 @@ export function textFile(options: TextFileOptions): (look: Look) => DocumentView
             {
               label: 'Larger text',
               icon: signs.larger,
-              on: false,
               disabled: taste.size === SIZES.length - 1,
               pick: () => resize(1),
             },
             {
               label: 'Smaller text',
               icon: signs.smaller,
-              on: false,
               disabled: taste.size === 0,
               pick: () => resize(-1),
             },

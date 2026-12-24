@@ -377,7 +377,6 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
         actions.push({
           label: 'Save this frame',
           icon: icons.capture,
-          on: false,
           closes: true,
           pick: async () => {
             const blob = await player?.capture();

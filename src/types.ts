@@ -84,7 +84,20 @@ export interface ViewerAction<T extends Photo> {
   icon: string;
   /** Which group of the toolbar. Defaults to `middle`. */
   place?: 'start' | 'middle' | 'end';
-  run: (item: T, viewer: { close(): void; float(): Promise<boolean>; canFloat: boolean }, button: HTMLElement) => void;
+  run: (
+    item: T,
+    viewer: {
+      close(): void;
+      float(): Promise<boolean>;
+      canFloat: boolean;
+      /**
+       * Take the current item away: it falls into the button and the next one comes in. `commit` has to give the grid
+       * its new items. Closes only when nothing is left.
+       */
+      remove(commit: () => void): Promise<void>;
+    },
+    button: HTMLElement,
+  ) => void;
 }
 
 export interface ViewerOptions<T extends Photo> {

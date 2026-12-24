@@ -8,7 +8,10 @@ export interface MenuChoice {
   color?: string;
   /** Shown at the end, such as how many there are. */
   detail?: string;
-  on: boolean;
+  /** Leave out for something that happens instead of being on or off. */
+  on?: boolean;
+  /** Something that takes a thing away. */
+  danger?: boolean;
   disabled?: boolean;
   /** Close the menu once it's picked, for things that happen rather than stay on. */
   closes?: boolean;
@@ -17,6 +20,8 @@ export interface MenuChoice {
 }
 export interface MenuSection {
   title?: string;
+  /** A sentence above the choices, such as what will happen. */
+  note?: string;
   /** One of these, or any of them. */
   many: boolean;
   choices: MenuChoice[];
@@ -25,7 +30,13 @@ export interface MenuSection {
 let open: { anchor: Element; close(): void; draw(): void } | null = null;
 
 /** A menu that stays open while you choose, so you can see what each choice does. */
-export function openMenu(anchor: HTMLElement, label: string, look: string, sections: () => MenuSection[]) {
+export function openMenu(
+  anchor: HTMLElement,
+  label: string,
+  look: string,
+  sections: () => MenuSection[],
+  closed?: () => void,
+) {
   const again = open?.anchor === anchor;
   open?.close();
   if (again) return;
@@ -40,20 +51,26 @@ export function openMenu(anchor: HTMLElement, label: string, look: string, secti
     const focused = [...menu.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     const { scrollTop } = menu;
     menu.replaceChildren(
-      ...sections().map(({ title, many, choices }) => {
+      ...sections().map(({ title, note, many, choices }) => {
         const group = make('div', 'sbx-menu-group');
         group.setAttribute('role', 'group');
         if (title) {
           group.setAttribute('aria-label', title);
           group.append(Object.assign(make('div', 'sbx-menu-title'), { textContent: title }));
         }
+        if (note) group.append(Object.assign(make('p', 'sbx-menu-note'), { textContent: note }));
+        const marked = choices.some((choice) => choice.on !== undefined);
         for (const choice of choices) {
           const item = make('button', 'sbx-menu-item');
           item.type = 'button';
           item.disabled = Boolean(choice.disabled);
-          item.setAttribute('role', many ? 'menuitemcheckbox' : 'menuitemradio');
-          item.setAttribute('aria-checked', String(choice.on));
-          item.append(make('span', 'sbx-menu-check', icons.check));
+          if (choice.on === undefined) item.setAttribute('role', 'menuitem');
+          else {
+            item.setAttribute('role', many ? 'menuitemcheckbox' : 'menuitemradio');
+            item.setAttribute('aria-checked', String(choice.on));
+          }
+          if (choice.danger) item.classList.add('sbx-danger');
+          if (marked) item.append(make('span', 'sbx-menu-check', icons.check));
           if (choice.color) {
             const swatch = make('span', 'sbx-swatch');
             swatch.style.background = choice.color;
@@ -94,6 +111,7 @@ export function openMenu(anchor: HTMLElement, label: string, look: string, secti
     menu.inert = true;
     setTimeout(() => menu.remove(), 240);
     if (focus) anchor.focus();
+    closed?.();
   }
   draw();
   document.body.append(menu);
@@ -136,3 +154,39 @@ export function openMenu(anchor: HTMLElement, label: string, look: string, secti
 export const closeMenu = () => open?.close();
 /** Draw an open menu again, when something it shows has changed by itself. */
 export const redrawMenu = () => open?.draw();
+
+/**
+ * Ask before doing something that can't be taken back lightly. The question comes out of the button that was pressed.
+ * Tapping anywhere else, or Escape, means no.
+ */
+export function confirmFrom(
+  anchor: HTMLElement,
+  { message, action, cancel = 'Cancel', look }: { message: string; action: string; cancel?: string; look: string },
+): Promise<boolean> {
+  return new Promise((answer) => {
+    let yes = false;
+    openMenu(
+      anchor,
+      message,
+      look,
+      () => [
+        {
+          note: message,
+          many: false,
+          choices: [
+            {
+              label: action,
+              danger: true,
+              closes: true,
+              pick: () => {
+                yes = true;
+              },
+            },
+            { label: cancel, closes: true, pick: () => {} },
+          ],
+        },
+      ],
+      () => answer(yes),
+    );
+  });
+}

@@ -2,6 +2,7 @@ import { dateMarks, nameOf } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
 import { between, type Layout, nearest, neighbour, rows, squares } from './layout.js';
 import { clamp, createSprings, mix, reducedMotion, rubberBand, type SpringOptions, springEasing } from './spring.js';
+import { toss } from './toss.js';
 import type { GridOptions, Photo, Shape } from './types.js';
 
 const HOLD_MS = 420;
@@ -39,6 +40,8 @@ export interface Grid<T extends Photo> {
   rectOf(index: number): DOMRect | null;
   /** Leave a hole where a picture was, while the viewer shows it. */
   hide(index: number | null): void;
+  /** Throw pictures into a button, such as the bin. Give the grid its new items when this is done. */
+  toss(ids: Iterable<string>, into: HTMLElement): Promise<void>;
   /** Scroll just enough to have a picture in view. */
   reveal(index: number): void;
   focus(index: number): void;
@@ -165,8 +168,10 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         label.textContent = text;
         const { x, y } = target.layout.boxes[index]!;
         // Near the right edge it grows to the left.
-        const flipped = x > width - 150;
-        label.style.transform = flipped ? `translate(${width}px,${y}px) translateX(-100%)` : `translate(${x}px,${y}px)`;
+        const flipped = x > width - 140;
+        label.style.transform = flipped
+          ? `translate(${width - 12}px,${y}px) translateX(-100%)`
+          : `translate(${x}px,${y}px)`;
         target.labels.set(index, label);
         target.element.append(label);
       }
@@ -817,6 +822,23 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       const frame = root.getBoundingClientRect();
       const rect = new DOMRect(frame.left + box.x, frame.top + box.y, box.w, box.h);
       return rect.bottom < viewportTop() || rect.top > viewportTop() + viewport() ? null : rect;
+    },
+    async toss(ids, into) {
+      const gone = new Set(ids);
+      const things: { element: HTMLElement; from: DOMRect }[] = [];
+      for (const [index, tile] of layer.tiles) {
+        if (!gone.has(items[index]!.id)) continue;
+        const from = tile.getBoundingClientRect();
+        if (from.bottom < 0 || from.top > innerHeight) continue;
+        const copy = make('div', 'sbx-grid');
+        copy.dataset.look = look;
+        const face = tile.querySelector('.sbx-face')!.cloneNode(true) as HTMLElement;
+        copy.append(face);
+        // More than this many can't be told apart anyway.
+        if (things.length < 18) things.push({ element: copy, from });
+        tile.classList.add('sbx-away');
+      }
+      await toss(things, into);
     },
     hide(index) {
       hidden = index;

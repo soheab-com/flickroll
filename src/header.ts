@@ -69,7 +69,8 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     },
   });
   if (sorts.length || options.menu) {
-    const order = make('button', 'sbx-round', icons.lines);
+    // It's about how the pictures lie rather than which ones, so it comes before the filters, without a label.
+    const order = make('button', 'sbx-chip sbx-chip-sort', icons.updown);
     order.type = 'button';
     order.setAttribute('aria-label', 'Sort and view');
     order.setAttribute('aria-haspopup', 'menu');
@@ -90,11 +91,11 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
         },
       ]),
     );
-    line.append(order);
+    bar.element.prepend(order);
   }
   line.append(...(options.actions ?? []));
   element.append(line, below);
-  if (options.filters?.length) element.append(bar.element);
+  if (options.filters?.length || sorts.length) element.append(bar.element);
   host.prepend(element);
 
   // Scrolling ----------------------------------------------------------------------------------------------------------

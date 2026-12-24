@@ -178,11 +178,10 @@ export function pdfFile(options: PdfFileOptions): (look: Look) => DocumentView {
         {
           many: true,
           choices: [
-            { label: 'Zoom in', icon: signs.larger, on: false, disabled: zoom >= 5, pick: () => resize(zoom * 1.25) },
+            { label: 'Zoom in', icon: signs.larger, disabled: zoom >= 5, pick: () => resize(zoom * 1.25) },
             {
               label: 'Zoom out',
               icon: signs.smaller,
-              on: false,
               disabled: zoom <= 0.5,
               pick: () => resize(zoom / 1.25),
             },

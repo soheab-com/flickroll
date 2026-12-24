@@ -29,7 +29,7 @@ export function describeDates(a: Date, b: Date, now = new Date(), locale?: strin
   if (from.getMonth() !== to.getMonth())
     return daysBetween(from, to) < 7
       ? write({ day: 'numeric', month: 'short', ...year }).formatRange(from, to)
-      : write({ month: 'long', year: 'numeric' }).formatRange(from, to);
+      : write({ month: 'short', year: 'numeric' }).formatRange(from, to);
   const span = daysBetween(from, to);
   if (span === 0) {
     const ago = daysBetween(to, now);
@@ -39,7 +39,7 @@ export function describeDates(a: Date, b: Date, now = new Date(), locale?: strin
     }
     return write({ weekday: 'long', day: 'numeric', month: ago < 7 && ago > 0 ? 'long' : 'short', ...year }).format(to);
   }
-  if (span < 14) return write({ day: 'numeric', month: 'long', ...year }).formatRange(from, to);
+  if (span < 14) return write({ day: 'numeric', month: 'short', ...year }).formatRange(from, to);
   return write({ month: 'long', year: 'numeric' }).format(to);
 }
 

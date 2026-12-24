@@ -15,6 +15,7 @@ import {
   soften,
   springEasing,
 } from './spring.js';
+import { toss } from './toss.js';
 import type { DocumentView, Photo, ViewerOptions } from './types.js';
 
 const SLOP = 7;
@@ -47,6 +48,8 @@ export interface Viewer {
   toggleInfo(open?: boolean): void;
   /** Let the current picture, GIF, video or document float over other apps. Call it straight from a tap. */
   float(): Promise<boolean>;
+  /** Take over changes to the grid's items, and go to one of them if you give its id. */
+  sync(id?: string): void;
   /** Draw the details of the current picture again. */
   refresh(): void;
   close(): void;
@@ -56,7 +59,7 @@ export interface Viewer {
 
 /** Open a picture of `grid` full screen. It grows out of its place and shrinks back into it. */
 export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOptions<T>): Viewer {
-  const { items } = grid;
+  let items = grid.items;
   const material = options.look === 'material';
   const spring: SpringOptions =
     options.spring ?? (material ? { response: 0.32, dampingRatio: 0.8 } : { response: 0.36 });
@@ -101,7 +104,12 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     for (const action of actions) {
       const made = button('', action.label, action.icon, () => {
         const item = items[at];
-        if (item) action.run(item, { close: () => close(), float, canFloat: Boolean(floater) }, made);
+        if (item)
+          action.run(
+            item,
+            { close: () => close(), float, canFloat: Boolean(floater), remove: (commit) => remove(commit, made) },
+            made,
+          );
       });
       group.append(made);
     }
@@ -269,7 +277,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       other.element.style.transform = `translate(${v.tx + side * (W + GAP)}px,${spot.y * info}px) scale(${mix(1, spot.s, info)})`;
       other.element.style.clipPath = round ? `inset(0 round ${round}px)` : '';
     }
-    if (v.tx !== shown) {
+    if (v.tx !== shown && !removing) {
       shown = v.tx;
       film.follow(at - v.tx / (W + GAP));
     }
@@ -347,6 +355,73 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       move.set(home);
     });
   }
+  /** Take over the grid's items after they changed, keeping the slides that are still there. */
+  function sync(id?: string) {
+    if (closing) return;
+    const kept = new Map([...slides].map(([index, slide]) => [items[index]!.id, slide]));
+    const now = items[at]?.id;
+    items = grid.items;
+    if (!items.length) return destroy();
+    const found = items.findIndex((item) => item.id === (id ?? now));
+    at = found >= 0 ? found : clamp(at, 0, items.length - 1);
+    pending = 0;
+    slides = new Map(
+      items.flatMap((item, index) => {
+        const slide = kept.get(item.id);
+        kept.delete(item.id);
+        return slide ? [[index, slide] as const] : [];
+      }),
+    );
+    for (const { element, player, document: view } of kept.values()) {
+      player?.destroy();
+      view?.destroy();
+      element.remove();
+    }
+    strip.hidden = items.length < 2;
+    build();
+    film.setItems(items, at);
+    shown = Number.NaN;
+    move.set({ ...home, i: move.now.i });
+    describe();
+  }
+  let removing = false;
+  async function remove(commit: () => void, into: HTMLElement) {
+    settle();
+    const slide = slides.get(at);
+    if (removing || closing || !slide) return;
+    removing = true;
+    slide.player?.pause();
+    const from = slide.element.getBoundingClientRect();
+    const last = at === items.length - 1;
+    const only = items.length === 1;
+    // What falls is a copy, so the real one can go right away and the next can come in while it's still falling.
+    const copy = slide.element.cloneNode(true) as HTMLElement;
+    const drawn = slide.element.querySelectorAll('canvas');
+    copy.querySelectorAll('canvas').forEach((canvas, i) => canvas.getContext('2d')?.drawImage(drawn[i]!, 0, 0));
+    for (const extra of copy.querySelectorAll('.sbx-play')) extra.remove();
+    copy.classList.add('sbx-viewer');
+    copy.dataset.look = root.dataset.look ?? '';
+    const falling = toss([{ element: copy, from }], into);
+    slide.element.style.visibility = 'hidden';
+    if (only) {
+      await falling;
+      removing = false;
+      veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
+      commit();
+      return destroy();
+    }
+    grid.hide(null);
+    commit();
+    sync(items[last ? at - 1 : at + 1]!.id);
+    // The next one was waiting on the right, or on the left after the last.
+    move.set({ ...home, tx: (last ? -1 : 1) * (W + GAP) });
+    move.to(home, {}, () => {
+      removing = false;
+    });
+    film.follow(at);
+    await falling;
+  }
+
   let resting = 0;
   /** Go straight to a picture. While scrubbing along the strip, videos wait until it stops. */
   function land(index: number, scrubbing: boolean) {
@@ -791,6 +866,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     go,
     toggleInfo,
     float,
+    sync,
     refresh,
     close: () => close(),
     destroy,

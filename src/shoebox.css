@@ -14,6 +14,7 @@
     --_quick: var(--sbx-quick, 220ms ease-out);
   }
   :is(.sbx-grid, .sbx-viewer, .sbx-header, .sbx-filters, .sbx-menu) :where(button) { border: 0; margin: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  :is(.sbx-grid, .sbx-viewer, .sbx-header, .sbx-filters, .sbx-menu) button svg { pointer-events: none; }
   :is(.sbx-grid, .sbx-viewer, .sbx-arrow, .sbx-header, .sbx-filters, .sbx-menu) svg { display: block; width: 22px; height: 22px; }
 
   /* Grid */
@@ -233,6 +234,12 @@
   .sbx-over.sbx-light { color: #fff; }
   .sbx-over.sbx-light::after { background: linear-gradient(rgb(0 0 0 / .5), transparent); }
   .sbx-header.sbx-tucked::after { inset: 0 0 calc(var(--_tuck, 46px)); }
+  /* A little below the edge. Safari takes what touches the edge for a bar of its own and stops showing the page there. */
+  .sbx-header[data-edges=blur] { top: 12px; margin-top: 12px; padding-top: max(0px, calc(env(safe-area-inset-top, 0px) - 2px)); }
+  .sbx-header[data-edges=blur]::before, .sbx-header[data-edges=blur]::after { top: -12px; }
+  .sbx-edge { position: fixed; z-index: 1; left: 0; right: 0; height: 12px; pointer-events: none; }
+  .sbx-edge-top { top: 0; }
+  .sbx-edge-bottom { bottom: 0; }
   .sbx-header > * { position: relative; z-index: 1; }
   .sbx-header-line { display: flex; align-items: flex-start; gap: 8px; min-height: 48px; }
   .sbx-header-line > * { pointer-events: auto; }
@@ -275,7 +282,9 @@
   .sbx-menu-item { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 0 12px 0 8px !important; border-radius: 20px; text-align: left; }
   .sbx-menu-item:disabled { opacity: .38; cursor: default; }
   @media (hover: hover) { .sbx-menu-item:hover:not(:disabled) { background: color-mix(in srgb, var(--_ink) 8%, transparent); } }
-  .sbx-menu-item:active:not(:disabled), .sbx-menu-item:focus-visible { background: color-mix(in srgb, var(--_ink) 12%, transparent); outline: none; }
+  .sbx-menu-item { transition: background-color .12s, scale var(--_quick); }
+  .sbx-menu-item.sbx-aimed { scale: 1.03; }
+  .sbx-menu-item:active:not(:disabled), .sbx-menu-item:focus-visible, .sbx-menu-item.sbx-aimed { background: color-mix(in srgb, var(--_ink) 12%, transparent); outline: none; }
   .sbx-menu .sbx-menu-check svg { width: 17px; height: 17px; stroke-width: 2.8; opacity: 0; }
   .sbx-menu [aria-checked=true] .sbx-menu-check svg { opacity: 1; }
   .sbx-menu-note { max-width: 250px; margin: 0; padding: 8px 14px 10px; font-size: 14px; line-height: 1.35; color: var(--_soft); text-wrap: balance; }

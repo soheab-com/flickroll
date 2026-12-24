@@ -25,7 +25,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - Pinch, or Ctrl and the wheel: pictures follow your fingers and blend into the next size. The page itself never zooms.
 - Squares, or whole pictures in rows.
 - Select by holding, swiping across, dragging a box, or with Shift, Ctrl and Command.
-- Holding a picture lifts it and opens your `menu`; right-clicking opens it at the pointer. Hold and move on to select instead.
+- Holding a picture lifts it and opens your `menu`; right-clicking opens it at the pointer. You can slide on to a choice and let go there.
 - Only pictures near the screen exist, so thousands are fine.
 
 **Viewer**
@@ -52,6 +52,10 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - A tap on the title goes back to the top.
 - Filters add up. Their menus show how many pictures each choice leaves and stay open while you choose. The row steps aside when you scroll down.
 - `readQuery` turns a sentence such as "videos from last month over 5 mb" into filters, a date and a size, and hands back the words it didn't use. English only for now.
+
+**On a phone**
+- `tick()` gives a small tick under the finger, and Shoebox uses it for its own buttons. On Android it also ticks while selecting, scrubbing and pinching. iPhones allow one tick per tap, and ticks along something that is only for dragging, like the scrubber. How it works there isn't official and can stop with an update; the ideas come from [ios-haptics](https://github.com/tijnjh/ios-haptics) and [vibration](https://github.com/ilyassesalama/vibration), both MIT. `setHaptics(false)` turns it off.
+- `edges` decides what the status bar shows while pictures scroll under it: blurred pictures, their colour, or nothing. Safari ignores `theme-color`, so this works through what touches the edge of the page. `edgeColor()` reads the colour of a picture's edge, for a page that starts with one.
 
 **Remembering**
 - `recallPlace` and `keepPlace` bring someone back after a reload: the same picture at the top, zoom, filters, sort, and the picture that was open. The grid also keeps its place when a phone is turned.
@@ -119,6 +123,7 @@ Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-ra
 | `src/viewer.ts` | The viewer: gestures, details, filmstrip |
 | `src/toss.ts` | Falling into the bin |
 | `src/memory.ts` | The place to come back to after a reload |
+| `src/haptics.ts`, `src/edges.ts` | Ticks, and the colour of the browser's bars |
 | `src/film.ts` | The strip of small pictures under the viewer |
 | `src/player.ts`, `src/gif.ts` | Video and GIF players, their controls, and reading GIF files |
 | `src/header.ts`, `src/filters.ts`, `src/menu.ts` | The top of a library |

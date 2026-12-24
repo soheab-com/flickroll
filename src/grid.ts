@@ -1,7 +1,8 @@
 import { dateMarks, nameOf } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
+import { listenForTaps, tick } from './haptics.js';
 import { between, type Layout, nearest, neighbour, rows, squares } from './layout.js';
-import { closeMenu, openMenu } from './menu.js';
+import { aimMenu, openMenu, pickAimed } from './menu.js';
 import { clamp, createSprings, mix, reducedMotion, rubberBand, type SpringOptions, springEasing } from './spring.js';
 import { toss } from './toss.js';
 import type { GridOptions, Photo, Shape } from './types.js';
@@ -58,6 +59,7 @@ export interface Grid<T extends Photo> {
 }
 
 export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptions<T>): Grid<T> {
+  listenForTaps();
   const root = make('div', 'sbx-grid');
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', options.label ?? 'Pictures');
@@ -389,6 +391,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       const size = ratio(p);
       if (Math.log(scale) / Math.log(size) < 1) return paintPinch(scale, y);
       // A whole step further: the next size is now the one that scales.
+      tick();
       p.from.element.remove();
       p.from = p.to!;
       p.from.element.style.opacity = '';
@@ -563,6 +566,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   function change(next: Set<string>) {
     if (next.size === selected.size && [...next].every((id) => selected.has(id))) return;
     selected = next;
+    tick();
     restyle();
     tell();
   }
@@ -654,7 +658,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       if (!drag.touch || selecting) return;
       holding = window.setTimeout(() => {
         if (!drag) return;
-        navigator.vibrate?.(10);
+        tick('medium');
         swallow = true;
         if (options.menu) {
           drag.menu = true;
@@ -694,11 +698,9 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
       if (drag.menu) {
-        // Moving on after holding means selecting after all.
-        if (Math.hypot(dx, dy) < 24) return;
-        drag.menu = false;
-        closeMenu();
-        startPainting();
+        // Hold, slide to a choice, let go.
+        aimMenu(event.clientX, event.clientY);
+        return;
       }
       if (!drag.live) {
         if (Math.hypot(dx, dy) < SLOP) return;
@@ -729,7 +731,15 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     },
     { signal },
   );
-  addEventListener('pointerup', stopDrag, { signal });
+  addEventListener(
+    'pointerup',
+    (event) => {
+      const menu = drag?.menu && event.pointerId === drag.id;
+      stopDrag();
+      if (menu) pickAimed();
+    },
+    { signal },
+  );
   addEventListener('pointercancel', stopDrag, { signal });
   root.addEventListener(
     'contextmenu',

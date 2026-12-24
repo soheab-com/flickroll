@@ -1,0 +1,172 @@
+// Small ticks under the finger.
+//
+// Android has an API for it. iPhones don't: the only tick a page can cause there is the one Safari plays when a real tap
+// flips a switch. So while a finger lifts from a button, an invisible label goes under it, inside that button. If what
+// the tap does asks for a tick, the label gets a hidden switch, and the same tap flips it. The idea is described at
+// https://github.com/ilyassesalama/vibration. It means one tick per tap, and none while holding or scrolling.
+//
+// Dragging over something that is only for dragging can tick more often. There a real, wide switch lies under the finger,
+// and moving it so that the finger is suddenly on its other half flips it. That is how https://github.com/tijnjh/ios-haptics
+// (MIT) does it, including the short wait Safari needs before it takes the touch for a drag.
+
+export type Tick = 'light' | 'medium' | 'heavy' | 'success';
+
+const PATTERNS: Record<Tick, number | number[]> = { light: 6, medium: 12, heavy: 22, success: [8, 60, 18] };
+const TAPPABLE = 'button, [role="button"], [role="checkbox"], [role="switch"], a[href], summary';
+
+let allowed = true;
+let label: HTMLLabelElement | null = null;
+let listening = false;
+/** True while the click of a tap is being handled: the only moment an iPhone allows a tick. */
+let tapping = false;
+
+const hasSwitch = () => typeof HTMLInputElement !== 'undefined' && 'switch' in HTMLInputElement.prototype;
+const canVibrate = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+
+/** Turn all ticks on or off, for a setting. */
+export function setHaptics(on: boolean) {
+  allowed = on;
+}
+
+function drop() {
+  label?.remove();
+  label = null;
+}
+
+function relay(event: TouchEvent) {
+  drop();
+  const touch = event.changedTouches[0];
+  if (!allowed || !touch || event.touches.length || event.defaultPrevented) return;
+  const target = document.elementFromPoint(touch.clientX, touch.clientY)?.closest<HTMLElement>(TAPPABLE);
+  if (!target || target.closest('[data-shoebox-no-haptics]')) return;
+  const made = document.createElement('label');
+  made.setAttribute('aria-hidden', 'true');
+  const [x, y] = [touch.clientX - 24, touch.clientY - 24];
+  made.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:48px;height:48px;z-index:2147483647;opacity:0;-webkit-tap-highlight-color:transparent`;
+  target.append(made);
+  // Inside something that is moved or contained, "fixed" is relative to that instead of the screen.
+  const got = made.getBoundingClientRect();
+  if (Math.abs(got.left - x) > 0.5 || Math.abs(got.top - y) > 0.5) {
+    made.style.left = `${x - (got.left - x)}px`;
+    made.style.top = `${y - (got.top - y)}px`;
+  }
+  label = made;
+  setTimeout(() => made === label && drop(), 500);
+}
+
+/** Get ready for ticks. Everything in Shoebox that is mounted does this by itself. */
+export function listenForTaps() {
+  if (listening || typeof document === 'undefined' || canVibrate() || !hasSwitch()) return;
+  listening = true;
+  document.addEventListener('touchend', relay, { capture: true, passive: true });
+  document.addEventListener(
+    'click',
+    (event) => {
+      tapping = event.isTrusted;
+      // After everything that listens to this click has run.
+      setTimeout(() => {
+        tapping = false;
+        drop();
+      });
+    },
+    { capture: true },
+  );
+}
+
+/** Play a tick. Returns whether one can play right now. */
+export function tick(kind: Tick = 'light'): boolean {
+  if (!allowed) return false;
+  if (canVibrate()) return navigator.vibrate(PATTERNS[kind]);
+  if (!tapping || !label || label.firstChild) return false;
+  const flip = document.createElement('input');
+  flip.type = 'checkbox';
+  flip.setAttribute('switch', '');
+  flip.tabIndex = -1;
+  flip.style.cssText = 'position:absolute;opacity:0;pointer-events:none';
+  // Flipping it is a click too, and that one isn't meant for the button.
+  flip.addEventListener('click', (event) => event.stopPropagation());
+  label.append(flip);
+  return true;
+}
+
+export interface DragTicks {
+  /** Tick now, while the finger is down. */
+  tick(): void;
+  destroy(): void;
+}
+
+const SETTLE_MS = 225;
+
+/**
+ * Ticks during a drag over an element. On iPhones it lies on top of the element and takes its touches, so use it only on
+ * something that is just for dragging, like a scrubber. Pointer events still reach the element, because they bubble.
+ */
+export function dragTicks(element: HTMLElement): DragTicks {
+  if (canVibrate() || !hasSwitch()) return { tick: () => void tick(), destroy: () => {} };
+  const cover = document.createElement('div');
+  cover.setAttribute('aria-hidden', 'true');
+  cover.style.cssText = 'position:absolute;z-index:2;inset:-6px 0;overflow:clip;opacity:.01;pointer-events:none';
+  const flip = document.createElement('input');
+  flip.type = 'checkbox';
+  flip.tabIndex = -1;
+  flip.setAttribute('switch', '');
+  // Four times as wide as the element, so a whole half of it fits under the finger wherever that is.
+  flip.style.cssText =
+    'position:absolute;margin:0;top:0;width:400%;height:100%;direction:ltr;pointer-events:auto;touch-action:none';
+  cover.append(flip);
+  element.append(cover);
+  let right = false;
+  let down = 0;
+  let flipped = false;
+  let timer = 0;
+  const lie = (on: boolean) => {
+    right = on;
+    flip.style.left = on ? '-286%' : '-14%';
+  };
+  const move = () => {
+    timer = 0;
+    if (!down) return;
+    lie(!right);
+    // Safari has to notice that it moved.
+    flip.getBoundingClientRect();
+    flipped = true;
+  };
+  const away = new AbortController();
+  const { signal } = away;
+  flip.addEventListener('click', (event) => event.stopPropagation(), { signal });
+  flip.addEventListener(
+    'touchstart',
+    (event) => {
+      clearTimeout(timer);
+      timer = 0;
+      down = event.touches.length === 1 && allowed ? performance.now() : 0;
+      flipped = false;
+      lie(flip.checked);
+    },
+    { passive: true, signal },
+  );
+  const lift = (event: TouchEvent) => {
+    clearTimeout(timer);
+    timer = 0;
+    // Without this, letting go would flip it once more, and tick for nothing.
+    if (!flipped && event.cancelable) event.preventDefault();
+    down = 0;
+    requestAnimationFrame(() => lie(flip.checked));
+  };
+  flip.addEventListener('touchend', lift, { passive: false, signal });
+  flip.addEventListener('touchcancel', lift, { passive: false, signal });
+  lie(false);
+  return {
+    tick() {
+      if (!down || timer || !allowed) return;
+      const wait = SETTLE_MS - (performance.now() - down);
+      if (wait > 0) timer = window.setTimeout(move, wait);
+      else move();
+    },
+    destroy() {
+      away.abort();
+      clearTimeout(timer);
+      cover.remove();
+    },
+  };
+}

@@ -1,5 +1,6 @@
 import { describeDates } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
+import { createEdges, type EdgeStyle, mixColors, pageColor, setThemeColor } from './edges.js';
 import { createFilterBar, type Filter, type FilterState, type Sort } from './filters.js';
 import { closeMenu, type MenuSection, openMenu } from './menu.js';
 import { reducedMotion } from './spring.js';
@@ -13,6 +14,11 @@ export interface HeaderOptions<T extends Photo> {
   /** The filters and the sort to start with. */
   state?: FilterState;
   sort?: string;
+  /**
+   * What the phone's status bar shows while pictures scroll under it: the pictures themselves, blurred by the browser,
+   * their colour, or nothing. Defaults to `blur`.
+   */
+  edges?: EdgeStyle;
   look?: Look;
   allLabel?: string;
   /** What the items are called: `(n) => n === 1 ? '1 item' : `${n} items``. */
@@ -103,6 +109,29 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
   if (options.filters?.length || sorts.length) element.append(bar.element);
   host.prepend(element);
 
+  // The browser's bars -------------------------------------------------------------------------------------------------
+  let style = options.edges ?? 'blur';
+  let strips: ReturnType<typeof createEdges> | null = null;
+  let painted = '';
+  function setEdges(next: EdgeStyle) {
+    style = next;
+    element.dataset.edges = next;
+    strips?.destroy();
+    strips = next === 'color' ? createEdges() : null;
+    painted = '';
+    paintEdges();
+  }
+  function paintEdges() {
+    const over = element.classList.contains('sbx-over');
+    const colors = seen.flatMap(({ color }) => (color ? [color] : []));
+    const top = over && style !== 'plain' ? mixColors(colors.slice(0, 4)) : null;
+    const bottom = style === 'color' ? mixColors(colors.slice(-4)) : null;
+    if (`${top}${bottom}` === painted) return;
+    painted = `${top}${bottom}`;
+    strips?.set(top, bottom);
+    setThemeColor(top ?? pageColor());
+  }
+
   // Scrolling ----------------------------------------------------------------------------------------------------------
   const away = new AbortController();
   const scroller = scrollerOf(element);
@@ -147,11 +176,13 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
       light = bright / colors.length < (element.classList.contains('sbx-light') ? 0.62 : 0.54);
     }
     element.classList.toggle('sbx-light', light);
+    paintEdges();
   }
   (scroller === document.scrollingElement ? document : scroller).addEventListener('scroll', follow, {
     passive: true,
     signal: away.signal,
   });
+  setEdges(style);
   follow();
 
   return {
@@ -181,8 +212,12 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
       look = next;
       element.dataset.look = next;
       bar.setLook(next);
+      painted = '';
+      paintEdges();
     },
+    setEdges,
     destroy() {
+      strips?.destroy();
       away.abort();
       bar.destroy();
       element.remove();

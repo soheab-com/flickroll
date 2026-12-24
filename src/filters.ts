@@ -1,4 +1,5 @@
 import { icons, make } from './dom.js';
+import { listenForTaps, tick } from './haptics.js';
 import { closeMenu, openMenu } from './menu.js';
 import type { Look, Photo } from './types.js';
 
@@ -72,6 +73,7 @@ export function createFilterBar<T extends Photo>(options: FilterBarOptions<T>) {
   let look = options.look ?? 'glass';
   let state = options.state ?? {};
   let extra: ((item: T) => boolean) | null = null;
+  listenForTaps();
   const element = make('div', 'sbx-filters');
   element.dataset.look = look;
   element.setAttribute('role', 'group');
@@ -82,7 +84,10 @@ export function createFilterBar<T extends Photo>(options: FilterBarOptions<T>) {
     button.type = 'button';
     if (icon) button.append(make('span', 'sbx-chip-icon', icon));
     button.append(Object.assign(make('span', 'sbx-chip-label'), { textContent: label }));
-    button.addEventListener('click', () => act(button));
+    button.addEventListener('click', () => {
+      tick();
+      act(button);
+    });
     element.append(button);
     return button;
   };

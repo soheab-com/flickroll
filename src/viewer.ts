@@ -3,7 +3,8 @@ import { icons, make } from './dom.js';
 import { createFilm } from './film.js';
 import { canFloat, createFloater, type Source } from './float.js';
 import type { Grid } from './grid.js';
-import { openMenu } from './menu.js';
+import { listenForTaps, tick } from './haptics.js';
+import { aimMenu, openMenu, pickAimed } from './menu.js';
 import { createControls, createPlayer, type Player, playable } from './player.js';
 import {
   clamp,
@@ -71,6 +72,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   const { signal } = away;
 
   // The page of the viewer ---------------------------------------------------------------------------------------------
+  listenForTaps();
   const root = make('div', 'sbx-viewer sbx-moving');
   root.dataset.look = options.look ?? 'glass';
   root.setAttribute('role', 'dialog');
@@ -122,6 +124,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const group = make('div', `sbx-group sbx-${place}`);
     for (const action of actions) {
       const made = button('', action.label, action.icon, () => {
+        tick(action.on ? 'success' : 'light');
         const item = items[at];
         if (!item) return;
         action.run(
@@ -452,6 +455,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     if (index === at || !items[index] || closing) return;
     pending = 0;
     at = index;
+    if (scrubbing) tick();
     build();
     shown = 0;
     move.set({ ...home, i: move.now.i });
@@ -545,6 +549,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   let tap = 0;
   let swallow = false;
   let holding = 0;
+  /** The finger that opened a menu by holding, and can slide on to a choice. */
+  let sliding = 0;
   let fast: { player: Player; rate: number } | null = null;
   const slow = () => {
     clearTimeout(holding);
@@ -599,15 +605,16 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
           fast = { player, rate: player.rate };
           player.rate = 2;
           root.classList.add('sbx-fast');
-          navigator.vibrate?.(10);
+          tick('medium');
         }, 380);
       else if (event.pointerType !== 'mouse' && fingers.size === 1 && g?.v.s === 1)
         holding = window.setTimeout(() => {
           if (!fingers.size || g?.moved || !offer(target, event)) return;
-          navigator.vibrate?.(10);
+          tick('medium');
           swallow = true;
           fingers.clear();
           g = null;
+          sliding = event.pointerId;
         }, 420);
     },
     { signal },
@@ -615,6 +622,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   root.addEventListener(
     'pointermove',
     (event) => {
+      if (event.pointerId === sliding) return void aimMenu(event.clientX, event.clientY);
       if (!fingers.has(event.pointerId) || !g) return;
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const c = centre();
@@ -689,6 +697,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     { signal },
   );
   function lift(event: PointerEvent) {
+    if (event.pointerId === sliding) {
+      sliding = 0;
+      if (event.type === 'pointerup') pickAimed();
+      return;
+    }
     if (!fingers.delete(event.pointerId) || !g) return;
     if (fingers.size) return begin(g.target, g.moved);
     const { axis, moved, tracker, target } = g;

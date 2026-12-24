@@ -76,7 +76,7 @@ export function dateMarks(
       if (start !== last) at.push(i);
       last = start;
     });
-    if (unit === 'year' || known.length / at.length >= perScreen / 4) return { unit, at };
+    if (unit === 'year' || known.length / at.length >= perScreen / 5) return { unit, at };
   }
   return null;
 }

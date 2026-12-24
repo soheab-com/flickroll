@@ -1,3 +1,4 @@
+import { tick } from './haptics.js';
 import { reducedMotion } from './spring.js';
 
 /**
@@ -60,5 +61,5 @@ export async function toss(
     duration: 320,
     easing: 'ease-out',
   });
-  navigator.vibrate?.(8);
+  tick('heavy');
 }

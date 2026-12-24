@@ -1,4 +1,5 @@
 import { icons, make } from './dom.js';
+import { listenForTaps, tick } from './haptics.js';
 import { clamp } from './spring.js';
 
 export interface MenuChoice {
@@ -27,7 +28,7 @@ export interface MenuSection {
   choices: MenuChoice[];
 }
 
-let open: { anchor: Element; close(): void; draw(): void } | null = null;
+let open: { anchor: Element; element: HTMLElement; close(): void; draw(): void } | null = null;
 
 /** A menu that stays open while you choose, so you can see what each choice does. */
 export function openMenu(
@@ -39,6 +40,7 @@ export function openMenu(
   /** Where it opens: over its button, next to a picture, or at the pointer. */
   spot: 'over' | 'beside' | { x: number; y: number } = 'over',
 ) {
+  listenForTaps();
   const again = open?.anchor === anchor;
   open?.close();
   if (again) return;
@@ -83,6 +85,7 @@ export function openMenu(
           if (choice.detail)
             item.append(Object.assign(make('span', 'sbx-menu-detail'), { textContent: choice.detail }));
           item.addEventListener('click', () => {
+            tick(choice.danger ? 'medium' : 'light');
             const done = choice.pick();
             if (choice.closes) return close();
             draw();
@@ -140,7 +143,7 @@ export function openMenu(
   place();
   requestAnimationFrame(() => menu.classList.add('sbx-shown'));
   anchor.setAttribute('aria-expanded', 'true');
-  open = { anchor, close, draw };
+  open = { anchor, element: menu, close, draw };
 
   // A tap outside only closes the menu. It shouldn't also open the picture that happens to be there.
   addEventListener(
@@ -218,4 +221,27 @@ export function confirmFrom(
       spot,
     );
   });
+}
+
+/**
+ * Point at a choice with a finger that is already down, like after holding something to open the menu. Returns whether
+ * it's on one.
+ */
+export function aimMenu(x: number, y: number): boolean {
+  if (!open) return false;
+  const under = document.elementFromPoint(x, y)?.closest<HTMLButtonElement>('.sbx-menu-item:not(:disabled)');
+  const item = under && open.element.contains(under) ? under : null;
+  const before = open.element.querySelector('.sbx-aimed');
+  if (item === before) return Boolean(item);
+  before?.classList.remove('sbx-aimed');
+  item?.classList.add('sbx-aimed');
+  if (item) tick();
+  return Boolean(item);
+}
+/** The finger lets go: pick what it points at. Nothing happens when that isn't a choice, and the menu stays. */
+export function pickAimed(): boolean {
+  const item = open?.element.querySelector<HTMLElement>('.sbx-aimed');
+  item?.classList.remove('sbx-aimed');
+  item?.click();
+  return Boolean(item);
 }

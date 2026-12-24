@@ -44,13 +44,19 @@ export function keepPlace<T extends Photo>({ name, grid, header, more }: KeepOpt
   const away = new AbortController();
   const { signal } = away;
   let open: string | undefined;
+  // The browser has a place of its own in mind after a reload, and would sometimes win.
+  const restoration = history.scrollRestoration;
+  history.scrollRestoration = 'manual';
   let timer = 0;
 
   function go({ at }: Place) {
     if ('y' in at) scroller.scrollTop = at.y;
     else grid.scrollTo(at.id, at.past);
   }
+  /** Going back to the place: what the scroll position is now doesn't count yet. */
+  let holding = false;
   function save() {
+    if (holding) return;
     clearTimeout(timer);
     timer = 0;
     const place: Place = {
@@ -75,17 +81,28 @@ export function keepPlace<T extends Photo>({ name, grid, header, more }: KeepOpt
   if (from) {
     open = from.open;
     go(from);
-    // Fonts can still move everything a little. Correct for that, unless someone has started scrolling.
-    let touched = false;
+    // While a page is still loading, late fonts move everything a little and browsers may put it back at the top. Hold on
+    // to the place until someone does something, or it has had the time to settle.
+    holding = true;
+    const release = () => {
+      holding = false;
+      later();
+    };
     for (const type of ['touchstart', 'wheel', 'keydown', 'pointerdown'])
-      addEventListener(
-        type,
-        () => {
-          touched = true;
-        },
-        { once: true, passive: true, signal },
-      );
-    void document.fonts.ready.then(() => touched || signal.aborted || go(from));
+      addEventListener(type, release, { once: true, capture: true, passive: true, signal });
+    const y = () => Math.round(scroller.scrollTop);
+    let wanted = y();
+    const again = () => {
+      if (!holding || signal.aborted) return;
+      go(from);
+      wanted = y();
+    };
+    // Only a jump to the very top is the browser's. Anything else is meant.
+    const jumped = () => holding && (y() < 2 && wanted > 2 ? again() : y() !== wanted && release());
+    document.addEventListener('scroll', jumped, { capture: true, passive: true, signal });
+    void document.fonts.ready.then(again);
+    const settled = window.setTimeout(release, 900);
+    signal.addEventListener('abort', () => clearTimeout(settled));
   }
   document.addEventListener('scroll', later, { capture: true, passive: true, signal });
   addEventListener('pagehide', save, { signal });
@@ -100,6 +117,7 @@ export function keepPlace<T extends Photo>({ name, grid, header, more }: KeepOpt
     save: later,
     destroy() {
       if (timer) save();
+      history.scrollRestoration = restoration;
       away.abort();
     },
   };

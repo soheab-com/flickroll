@@ -68,7 +68,8 @@ export interface GridOptions<T extends Photo> {
   selectable?: boolean;
   /**
    * What holding a picture or right-clicking it offers. It gets the whole selection when the picture is part of one.
-   * Without this, holding starts a selection right away. With it, hold and then move to select.
+   * The finger can slide on to a choice
+   * and let go there. Without this, holding starts a selection right away.
    */
   menu?: (items: T[], tile: HTMLElement) => MenuSection[];
   /**

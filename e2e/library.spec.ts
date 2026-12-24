@@ -47,7 +47,7 @@ test('a GIF plays, pauses, steps and scrubs', async ({ page }) => {
   await expect(position).toHaveText('12 of 12');
   await expect(page.locator('.sbx-title span')).toHaveText('1 of 240');
   // Chromium doesn't make a click of a tap that comes right after a drag. No finger is that fast.
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(700);
   await page.locator('.sbx-play').tap();
   await expect(page.locator('.sbx-playing')).toHaveCount(1);
 });

@@ -1,4 +1,5 @@
 import { icons, make } from './dom.js';
+import { tick } from './haptics.js';
 import { clamp, createSprings, createTracker, type SpringOptions } from './spring.js';
 
 export interface BackOptions {
@@ -40,7 +41,7 @@ export function createArrow(host: HTMLElement = document.body) {
       if (ready !== armed) {
         armed = ready;
         element.classList.toggle('sbx-armed', ready);
-        if (ready) navigator.vibrate?.(8);
+        if (ready) tick('medium');
       }
     },
     hide() {

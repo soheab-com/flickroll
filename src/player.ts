@@ -1,5 +1,6 @@
 import { icons, make } from './dom.js';
 import { createGifPainter, parseGif } from './gif.js';
+import { dragTicks, tick } from './haptics.js';
 import { openMenu, redrawMenu } from './menu.js';
 import { clamp } from './spring.js';
 import type { Photo } from './types.js';
@@ -331,7 +332,10 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
     const made = make('button', 'sbx-button', icon);
     made.type = 'button';
     made.setAttribute('aria-label', label);
-    made.addEventListener('click', act);
+    made.addEventListener('click', () => {
+      tick();
+      act();
+    });
     return made;
   };
   const toggle = () => player && (player.playing ? player.pause() : player.play());
@@ -442,11 +446,23 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
   }
 
   let resume = false;
+  // A tick for every frame of a GIF, or 24 over the length of a video.
+  const ticks = dragTicks(track);
+  let felt = -1;
+  const feel = () => {
+    if (!player?.duration) return;
+    const now = player.position ?? Math.round((player.time / player.duration) * 24);
+    const mark = typeof now === 'string' ? Number.parseInt(now, 10) : now;
+    if (mark === felt) return;
+    felt = mark;
+    ticks.tick();
+  };
   const scrub = (event: PointerEvent) => {
     if (!player) return;
     const { left, width } = track.getBoundingClientRect();
     player.seek(clamp((event.clientX - left) / width, 0, 1) * player.duration);
     place();
+    feel();
   };
   track.addEventListener('pointerdown', (event) => {
     if (!player || event.button) return;
@@ -489,6 +505,9 @@ export function createControls(options: { look: string; onCapture?: (blob: Blob,
       element.classList.toggle('sbx-with-frames', Boolean(item?.frames));
       update();
     },
-    destroy: () => cancelAnimationFrame(frame),
+    destroy() {
+      cancelAnimationFrame(frame);
+      ticks.destroy();
+    },
   };
 }

@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByText('Album 2', { exact: true }).tap();
 });
 
-test('holding a picture opens its menu, moving on selects instead', async ({ page }) => {
+test('holding a picture opens its menu, and the finger can slide on to a choice', async ({ page }) => {
   const finger = await touch(page);
   const at = async (index: number) => {
     const box = (await page.locator(`.sbx-tile[data-index="${index}"]`).boundingBox())!;
@@ -24,14 +24,28 @@ test('holding a picture opens its menu, moving on selects instead', async ({ pag
   await expect(page).toHaveTitle('p5');
   await expect(page.locator('.sbx-lifted, .sbx-lifting')).toHaveCount(0);
 
-  await finger.down(await at(3));
-  await page.waitForTimeout(520);
-  await finger.move([await at(3)], [await at(8)], 14);
+  // In one go: hold, slide to the choice, let go. To the right too, where it could be taken for going back.
+  await page.evaluate(() => {
+    document.title = '';
+  });
+  const from = await at(3);
+  await finger.down(from);
+  await page.waitForTimeout(650);
+  const choice = (await page.getByRole('menuitem', { name: 'Say 1' }).boundingBox())!;
+  const to = [choice.x + choice.width - 20, choice.y + choice.height / 2] as const;
+  await finger.move([from], [to], 12);
+  await expect(page.locator('.sbx-aimed')).toHaveCount(1);
   await finger.up();
-  await expect(page.locator('.sbx-tile[aria-pressed=true]')).toHaveCount(6);
+  await expect(page).toHaveTitle('p4');
   await expect(page.locator('.sbx-menu.sbx-shown')).toHaveCount(0);
-  // Moving to the right while selecting isn't going back.
-  await page.waitForTimeout(700);
+
+  // Letting go next to the menu does nothing.
+  await page.waitForTimeout(500);
+  await finger.down(from);
+  await page.waitForTimeout(650);
+  await finger.move([from], [[380, 800]], 8);
+  await finger.up();
+  await expect(page.locator('.sbx-menu.sbx-shown')).toHaveCount(1);
   await expect(page.locator('.sbx-grid')).toHaveCount(1);
 });
 
@@ -40,10 +54,10 @@ test('holding in the viewer opens the menu, swiping still works', async ({ page 
   await page.waitForTimeout(700);
   const finger = await touch(page);
   await finger.down([200, 400]);
-  await page.waitForTimeout(520);
+  await page.waitForTimeout(700);
+  const choice = (await page.getByRole('menuitem', { name: 'Say this' }).boundingBox())!;
+  await finger.move([[200, 400]], [[choice.x + 40, choice.y + choice.height / 2]]);
   await finger.up();
-  await page.waitForTimeout(300);
-  await page.getByRole('menuitem', { name: 'Say this' }).tap();
   await expect(page).toHaveTitle('p3');
   await page.waitForTimeout(500);
   await finger.swipe([330, 400], [70, 400]);

@@ -710,10 +710,12 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
     };
     creeping = requestAnimationFrame(creep);
   }
-  function letGo() {
+  function letGo(event: PointerEvent) {
     const menu = drag?.menu;
     stopDrag();
     if (!menu) return;
+    // Where it lifts counts, also when the last bit of the way there was too quick to be told about.
+    aimMenu(event.clientX, event.clientY);
     // Choosing may take the picture away, and with it what ticks.
     if (press.release(aiming())) setTimeout(pickAimed);
     else pickAimed();
@@ -749,7 +751,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   addEventListener(
     'pointerup',
     (event) => {
-      if (event.pointerId === drag?.id) letGo();
+      if (event.pointerId === drag?.id) letGo(event);
       else stopDrag();
     },
     { signal },

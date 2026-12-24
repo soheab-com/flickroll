@@ -726,7 +726,9 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   function lift(event: PointerEvent) {
     if (event.pointerId === sliding) {
       sliding = 0;
-      if (event.type === 'pointerup') pickAimed();
+      if (event.type !== 'pointerup') return;
+      aimMenu(event.clientX, event.clientY, feel.tick);
+      pickAimed();
       return;
     }
     if (!fingers.delete(event.pointerId) || !g) return;

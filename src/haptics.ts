@@ -36,11 +36,38 @@ function drop() {
   label = null;
 }
 
+let pressed = { x: 0, y: 0, at: 0 };
+let scrolled = 0;
+let clicked = 0;
+/** A tap: short, in one place, and not to stop the page from scrolling. */
+function tapped(touch: Touch) {
+  const { x, y, at } = pressed;
+  const near = Math.hypot(touch.clientX - x, touch.clientY - y) < 10;
+  return near && performance.now() - at < 400 && at - scrolled > 200;
+}
+/**
+ * An iPhone drops a tap when what is under the finger isn't what it was at the start. Nothing here should cause that,
+ * but if a clean tap brings no click, press the thing anyway rather than have someone tap twice.
+ */
+function insist(event: TouchEvent, touch: Touch, target: HTMLElement) {
+  if (!tapped(touch)) return;
+  const { at } = pressed;
+  const lifted = performance.now();
+  setTimeout(() => {
+    if (clicked >= lifted || scrolled > at || event.defaultPrevented || !target.isConnected) return;
+    drop();
+    target.click();
+  }, 320);
+}
+
 function relay(event: TouchEvent) {
   drop();
   const touch = event.changedTouches[0];
   if (!allowed || !touch || event.touches.length || event.defaultPrevented) return;
-  const target = document.elementFromPoint(touch.clientX, touch.clientY)?.closest<HTMLElement>(TAPPABLE);
+  const under = document.elementFromPoint(touch.clientX, touch.clientY);
+  // It takes care of its own taps. Putting something over it now would make an iPhone drop the tap.
+  if (under?.classList.contains(PRESS)) return;
+  const target = under?.closest<HTMLElement>(TAPPABLE);
   if (!target || target.matches(NATIVE) || target.closest('[data-flickroll-no-haptics]')) return;
   const made = document.createElement('label');
   made.setAttribute('aria-hidden', 'true');
@@ -54,6 +81,7 @@ function relay(event: TouchEvent) {
     made.style.top = `${y - (got.top - y)}px`;
   }
   label = made;
+  insist(event, touch, target);
   setTimeout(() => made === label && drop(), 500);
 }
 
@@ -61,10 +89,26 @@ function relay(event: TouchEvent) {
 export function listenForTaps() {
   if (listening || typeof document === 'undefined' || canVibrate() || !hasSwitch()) return;
   listening = true;
-  document.addEventListener('touchend', relay, { capture: true, passive: true });
+  const quiet = { capture: true, passive: true };
+  document.addEventListener(
+    'touchstart',
+    ({ touches }) => {
+      pressed = { x: touches[0]!.clientX, y: touches[0]!.clientY, at: performance.now() };
+    },
+    quiet,
+  );
+  document.addEventListener(
+    'scroll',
+    () => {
+      scrolled = performance.now();
+    },
+    quiet,
+  );
+  document.addEventListener('touchend', relay, quiet);
   document.addEventListener(
     'click',
     (event) => {
+      clicked = performance.now();
       tapping = event.isTrusted;
       // After everything that listens to this click has run.
       setTimeout(() => {
@@ -238,6 +282,38 @@ export function pressTicks(root: HTMLElement, signal: AbortSignal): PressTicks {
       },
       { capture: true, passive: true, signal },
     );
+    // A tap ticks in the same way. The switch may also press the picture by itself, before the browser's own click.
+    let first = 0;
+    root.addEventListener(
+      'touchend',
+      (event) => {
+        const touch = event.changedTouches[0];
+        if (!held || !touch || event.touches.length || !allowed || !tapped(touch)) return;
+        first = 0;
+        become(held, 400);
+      },
+      { capture: true, passive: true, signal },
+    );
+    root.addEventListener(
+      'click',
+      (event) => {
+        const input = event.target as HTMLInputElement;
+        if (!event.isTrusted || !input.classList.contains(PRESS)) return;
+        input.removeAttribute('switch');
+        if (first && performance.now() - first < 400) event.stopPropagation();
+        else first = performance.now();
+      },
+      { capture: true, signal },
+    );
+  }
+  /** Be a switch for a moment. */
+  function become(input: HTMLInputElement, time: number) {
+    input.style.appearance = input.style.webkitAppearance = 'auto';
+    input.setAttribute('switch', '');
+    setTimeout(() => {
+      input.removeAttribute('switch');
+      input.style.appearance = input.style.webkitAppearance = 'none';
+    }, time);
   }
   return {
     cover() {
@@ -255,12 +331,7 @@ export function pressTicks(root: HTMLElement, signal: AbortSignal): PressTicks {
       const input = held;
       held = null;
       if (!on || !input || !allowed) return false;
-      input.style.appearance = input.style.webkitAppearance = 'auto';
-      input.setAttribute('switch', '');
-      setTimeout(() => {
-        input.removeAttribute('switch');
-        input.style.appearance = input.style.webkitAppearance = 'none';
-      }, 100);
+      become(input, 100);
       return true;
     },
   };

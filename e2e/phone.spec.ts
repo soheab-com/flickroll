@@ -217,3 +217,90 @@ test('the header looks at where the library starts, not the page', async ({ page
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(612);
   await expect(header).not.toHaveClass(/flk-over/);
 });
+
+test('a tap on a link that brings no click still follows it, but not one that stops a scroll', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
+  });
+  await page.goto('/examples/');
+  await page.evaluate(async () => {
+    const { listenForTaps } = await import('/dist/index.js' as string);
+    listenForTaps();
+    document.body.innerHTML =
+      '<a id="go" href="#there" style="display:block;height:200px">Go</a><p style="height:3000px">';
+  });
+  // Touches made by a script never turn into a click, like the first tap on an iPhone.
+  const tap = () =>
+    page.evaluate(() => {
+      const target = document.querySelector('#go')!;
+      const touch = new Touch({ identifier: 1, target, clientX: 100, clientY: 60 });
+      const send = (type: string, touches: Touch[]) =>
+        target.dispatchEvent(
+          new TouchEvent(type, { bubbles: true, cancelable: true, touches, changedTouches: [touch] }),
+        );
+      send('touchstart', [touch]);
+      send('touchend', []);
+    });
+  await page.evaluate(() => scrollTo(0, 30));
+  await page.waitForTimeout(60);
+  await tap();
+  await page.waitForTimeout(500);
+  await expect(page).not.toHaveURL(/#there$/);
+  await tap();
+  await expect(page).toHaveURL(/#there$/);
+});
+
+test('one tap is enough, and what is under the finger stays the same until it lifts', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
+  });
+  for (const query of ['?menu', '?']) {
+    await page.goto(`/examples/${query}`);
+    await page.getByText('Album 2', { exact: true }).tap();
+    // An iPhone only clicks when what would be clicked is the same at the start and the end of a tap.
+    await page.evaluate(() => {
+      const seen: (Element | null)[] = [];
+      Object.assign(window, { seen });
+      const look = (touch: Touch) => {
+        const under = document.elementFromPoint(touch.clientX, touch.clientY);
+        seen.push(under?.closest('input, img, a, button') ?? null);
+      };
+      addEventListener('touchstart', (event) => look(event.touches[0]!));
+      addEventListener('touchend', (event) => look(event.changedTouches[0]!));
+    });
+    const same = () =>
+      page.evaluate(() => {
+        const [from, to] = (window as unknown as { seen: Element[] }).seen.splice(0);
+        return Boolean(from) && from === to;
+      });
+    await page.getByRole('button', { name: 'Select' }).tap();
+    expect(await same()).toBe(true);
+    const tile = page.locator('.flk-tile[data-index="4"]');
+    const box = (await tile.boundingBox())!;
+    for (const pressed of ['true', 'false', 'true']) {
+      await page.touchscreen.tap(box.x + 80, box.y + 80);
+      await expect(tile).toHaveAttribute('aria-pressed', pressed);
+      expect(await same()).toBe(true);
+      await page.waitForTimeout(450);
+      await expect(tile).toHaveAttribute('aria-pressed', pressed);
+    }
+  }
+});
+
+test('a switch that presses a picture by itself does not press it twice', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'vibrate', { value: undefined });
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true, writable: true });
+  });
+  await page.goto('/examples/?menu');
+  await page.getByText('Album 2', { exact: true }).tap();
+  await page.getByRole('button', { name: 'Select' }).tap();
+  const tile = page.locator('.flk-tile[data-index="4"]');
+  const box = (await tile.boundingBox())!;
+  // Two clicks right after each other, as Safari may send for one tap.
+  await page.mouse.click(box.x + 80, box.y + 80, { clickCount: 2, delay: 0 });
+  await page.waitForTimeout(500);
+  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+});

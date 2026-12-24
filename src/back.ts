@@ -209,7 +209,8 @@ export function mountBackGesture(options: BackOptions): BackGesture {
       if (touch.clientX < guard || touch.clientX > innerWidth - guard) return;
       const target = event.target as Element;
       if (options.enabled?.(target) === false) return;
-      if (target.closest('input, textarea, select, [contenteditable], [data-flickroll-no-back]')) return;
+      if (target.closest('input:not(.flk-press), textarea, select, [contenteditable], [data-flickroll-no-back]'))
+        return;
       start = { x: touch.clientX, y: touch.clientY, target };
       tracker = createTracker();
     },

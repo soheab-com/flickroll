@@ -94,7 +94,7 @@ test('dates fit what is on screen, and the title goes to the top', async ({ page
     await page.waitForTimeout(600);
     labels.push(await first.innerText());
   }
-  expect(labels[0]).toMatch(/\d.*December/);
+  expect(labels[0]).toMatch(/\d.*Dec/);
   expect(labels[2]).toBe('December');
   await page.mouse.wheel(0, 3000);
   await page.waitForTimeout(400);

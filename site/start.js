@@ -75,7 +75,7 @@ function paint(color) {
       <h1>Flickroll</h1>
       <div class="start-roll" role="group" aria-label="A few of the pictures" data-flickroll-no-back></div>
       <div class="start-words">
-        <div><p class="start-tag">Flick through your camera roll.</p><p>A photo library for the web that works like the one on your phone.</p></div>
+        <div><p class="start-tag">Flick through your camera roll.</p><p>A photo library for the web that works like the one on your phone.</p><p class="start-family"><a href="https://soheab.com/liquid-glass/">Part of Slide, pull, flick</a></p></div>
         <div class="start-ways"><a class="start-go" href="demo/#/manage">Open the demo</a><a class="start-also" href="docs/">Read the docs</a></div>
         <div class="start-pick" role="group" aria-label="Look"><button type="button" data-look="glass">Liquid Glass</button><button type="button" data-look="material">Material</button></div>
       </div>

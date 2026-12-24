@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Shoebox, a photo library for the web</title>
+<meta name="description" content="A photo library for the web that works like the one on your phone. Pinch it, hold it, throw it around.">
+<link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shoebox.css">
+<link rel="stylesheet" href="demo.css">
+<script src="look.js"></script>
+</head>
+<body>
+<header class="lid">
+  <h1>Shoebox</h1>
+  <div class="intro">
+    <p>A photo library for the web that works like the one on your phone. This page is the real thing, so go ahead and open the box.</p>
+    <div class="choices">
+      <div class="seg" role="group" aria-label="Look"><button type="button" data-look="glass">Liquid Glass</button><button type="button" data-look="material">Material</button></div>
+      <div class="seg" role="group" aria-label="Theme"><button type="button" data-theme="system">Auto</button><button type="button" data-theme="light">Light</button><button type="button" data-theme="dark">Dark</button></div>
+    </div>
+  </div>
+</header>
+<main id="library"></main>
+<footer>
+  <h2>Things to try</h2>
+  <dl id="tips"></dl>
+  <h2>Pictures</h2>
+  <p id="credits"></p>
+</footer>
+<div class="toast" role="status" hidden></div>
+<script type="module" src="demo.js"></script>
+</body>
+</html>

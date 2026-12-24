@@ -10,8 +10,9 @@
     "types": ["node"],
     "module": "esnext",
     "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "examples", "e2e", "unit", "*.ts"]
+  "include": ["src", "examples", "demo/main.ts", "e2e", "unit", "*.ts"]
 }

@@ -1,0 +1,16 @@
+# Where the app listens and what it may do.
+[app]
+host = "127.0.0.1"
+port = 8030
+public_url = "https://images.example.com"
+started = 2026-12-24T09:30:00Z
+
+[external]
+# Everything that talks to another company is off until you turn it on.
+picture_ai = false
+discord = false
+
+[[albums]]
+title = "Down the coast"
+tags = ["sea", "summer"]
+cover = { file = "bay-04.png", focus = 0.22 }

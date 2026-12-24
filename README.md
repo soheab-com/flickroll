@@ -112,7 +112,7 @@ Shoebox never contacts anyone by itself: it only loads the addresses you give it
 
 ## Styling
 
-Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-raised`, `--sbx-accent`, `--sbx-on-accent`, `--sbx-glass`, `--sbx-blur`, `--sbx-rim`, `--sbx-panel`, `--sbx-page`, `--sbx-quick`, `--sbx-z-index`. For Material also `--sbx-tonal`, `--sbx-bar`, `--sbx-key`, `--sbx-selected`, `--sbx-arrow` and `--sbx-arrow-armed`, each with an `--sbx-on-…` text colour where it has text. The styles sit in the `shoebox` cascade layer, so your own rules win.
+Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-raised`, `--sbx-accent`, `--sbx-on-accent`, `--sbx-glass`, `--sbx-blur`, `--sbx-rim`, `--sbx-panel`, `--sbx-page`, `--sbx-quick`, `--sbx-z-index`, `--sbx-menu-z-index`. For Material also `--sbx-tonal`, `--sbx-bar`, `--sbx-key`, `--sbx-selected`, `--sbx-arrow` and `--sbx-arrow-armed`, each with an `--sbx-on-…` text colour where it has text. The styles sit in the `shoebox` cascade layer, so your own rules win.
 
 ## Code map
 
@@ -133,6 +133,10 @@ Set these on any ancestor: `--sbx-surface`, `--sbx-ink`, `--sbx-soft`, `--sbx-ra
 | `src/search.ts` | Understanding a search. No DOM |
 | `src/back.ts` | Going back, the arrow, snapshots |
 | `src/spring.ts` | Springs, the rubber band, finger speed |
+
+## Demo
+
+`npm run build:demo` makes `demo/dist`: a folder of plain files that works at any address. The photos come from Unsplash and the clips from the Blender Foundation; their names are in `demo/photos.json` and on the page.
 
 ## Developing
 

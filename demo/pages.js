@@ -574,6 +574,11 @@ export const pages = [
           pref('dates', 'Dates between the pictures', 'Days, weeks, months or years, depending on the zoom'),
           pref('confirm', 'Ask before deleting', 'Deleted files stay in the trash for 30 days'),
           pref('details', 'Details beside a picture', 'On wide screens'),
+          pref(
+            'keepDownload',
+            'Only hide Download for visitors',
+            'Your own menus keep it for files with downloads off',
+          ),
         ]),
         block('Opening and going back', [
           pref('zoomIn', 'Zoom in to open', 'Keep zooming in until one picture is left'),

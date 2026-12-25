@@ -91,6 +91,9 @@ const pageLink = (hash) => new URL(`#/${hash}`, location.href).href;
 const linkTo = (f) => (f.secret ? pageLink(`f/${f.secret}`) : f.lock || f.shut ? pageLink(`open/${f.id}`) : address(f));
 const copyLinks = (list) =>
   copy(list.map(linkTo).join('\n'), list.length === 1 ? 'Link copied' : `${list.length} links copied`);
+const mayDownload = (f) => f.downloads !== false;
+/** In your own menus, where Settings can keep it. */
+const mineToDownload = (f) => store.prefs.keepDownload || mayDownload(f);
 /** One after the other: browsers drop downloads that start at the same moment. */
 async function download(list) {
   for (const f of list) {
@@ -546,7 +549,16 @@ function managePage(kind) {
             ? [{ label: 'Use as cover', icon: icon('image'), ...quiet, pick: () => actions.cover(list[0]) }]
             : []),
           { label: 'Copy link', icon: icon('link'), ...quiet, pick: () => copyLinks(list) },
-          { label: 'Download', icon: icon('download'), ...quiet, pick: () => download(list) },
+          ...(list.some(mineToDownload)
+            ? [
+                {
+                  label: 'Download',
+                  icon: icon('download'),
+                  ...quiet,
+                  pick: () => download(list.filter(mineToDownload)),
+                },
+              ]
+            : []),
         ],
       },
       {
@@ -618,7 +630,9 @@ function managePage(kind) {
         {
           many: true,
           choices: [
-            { label: 'Download', icon: icon('download'), closes: true, pick: () => download([f]) },
+            ...(mineToDownload(f)
+              ? [{ label: 'Download', icon: icon('download'), closes: true, pick: () => download([f]) }]
+              : []),
             { label: 'Copy link', icon: icon('link'), closes: true, pick: () => copyLinks([f]) },
             { label: 'Archive', icon: icon('archive'), closes: true, pick: () => actions.archive([f]) },
             ...(v.canFloat || f.video
@@ -1009,7 +1023,7 @@ function filePage(f) {
           label: 'Download',
           icon: icon('download'),
           place: 'end',
-          shown: (item) => item.downloads !== false,
+          shown: mayDownload,
           run: () => download([f]),
         },
       ],
@@ -1079,7 +1093,7 @@ function albumPage(a) {
           label: 'Download',
           icon: icon('download'),
           place: 'end',
-          shown: (item) => item.downloads !== false,
+          shown: mayDownload,
           run: (f) => download([f]),
         },
       ],

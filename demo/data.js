@@ -294,6 +294,7 @@ export const store = {
 };
 // Someone who was here before may not have the newer ones yet.
 store.prefs = {
+  keepDownload: false,
   confirm: true,
   dates: true,
   details: true,

@@ -40,6 +40,8 @@ async function hold(page: Page, index: number, choice: string) {
   const from = [box.x + box.width / 2, box.y + box.height / 2] as const;
   await finger.down(from);
   await page.waitForTimeout(700);
+  // It grows out of the picture, so what's in it moves at first.
+  await expect(page.locator('.flk-menu')).toHaveCSS('scale', /^(1|none)$/);
   const item = (await page.getByRole('menuitem', { name: choice, exact: true }).boundingBox())!;
   await finger.move([from], [[item.x + 60, item.y + item.height / 2]], 10);
   await finger.up();
@@ -449,6 +451,28 @@ test('downloads can be turned off for a file', async ({ page }) => {
   await page.getByRole('switch', { name: 'Allow downloads' }).tap();
   await page.getByRole('button', { name: 'Save' }).tap();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  // Not in your own menus either.
+  const tile = page.locator('.flk-tile[data-index="0"]');
+  const inMenu = (name: string) => page.getByRole('menuitem', { name, exact: true });
+  const box = (await tile.boundingBox())!;
+  const finger = await touch(page);
+  await finger.down([box.x + box.width / 2, box.y + box.height / 2]);
+  await page.waitForTimeout(700);
+  await finger.up();
+  await expect(inMenu('Copy link')).toBeVisible();
+  await expect(inMenu('Download')).toHaveCount(0);
+  await page.touchscreen.tap(4, 4);
+  await expect(inMenu('Copy link')).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await tile.tap();
+  await page.locator('.flk-viewer').getByRole('button', { name: 'More' }).tap();
+  await expect(inMenu('Copy link')).toBeVisible();
+  await expect(inMenu('Download')).toHaveCount(0);
+  // Unless it's only meant for visitors.
+  await page.goto(at('#/manage/settings'));
+  await page.getByRole('switch', { name: 'Only hide Download for visitors' }).tap();
+  await page.goto(at('#/manage'));
+  await hold(page, 0, 'Download');
   await page.goto(at('#/open/coast-01'));
   await expect(page.locator('.flk-viewer')).toBeVisible();
   await expect(button).toBeHidden();

@@ -480,6 +480,37 @@ test('downloads can be turned off for a file', async ({ page }) => {
   await expect(button).toBeVisible();
 });
 
+test('the picker stays part of the page until the pictures are there, and dropping them works too', async ({
+  page,
+}) => {
+  await start(page, 'glass', true);
+  await page.goto(at('#/manage'));
+  const input = page.locator('body > input[type=file]');
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.nav-host').getByRole('button', { name: 'Upload' }).tap();
+  const picker = await chooser;
+  await expect(input).toHaveCount(1);
+  await picker.setFiles(['site/icon-180.png']);
+  await expect(page.getByRole('heading', { name: 'Add 1 picture' })).toBeVisible();
+  await expect(input).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lg-sheet')).toHaveCount(0);
+
+  const drop = (name: string, type: string) =>
+    page.evaluate(
+      ([name, type]) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['x'], name!, { type }));
+        document.body.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+      },
+      [name, type],
+    );
+  await drop('notes.txt', 'text/plain');
+  await expect(page.getByText('Only pictures can be added here')).toBeVisible();
+  await drop('sea.png', 'image/png');
+  await expect(page.getByRole('heading', { name: 'Add 1 picture' })).toBeVisible();
+});
+
 test('an album can be made while adding, and gets the cover you choose', async ({ page }) => {
   await start(page, 'glass', true);
   await page.goto(at('#/manage'));

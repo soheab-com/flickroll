@@ -460,17 +460,31 @@ function bottomBar(current, on) {
   };
 }
 /** Nothing is added before the button in the sheet. */
-const upload = () =>
-  pickFiles((files) =>
-    uploadSheet(files, {
-      sheet,
-      album: albums.find((a) => location.hash === `#/manage/album/${a.slug}`)?.title,
-      done() {
-        if (state.changed) state.changed();
-        else location.hash = '#/manage';
-      },
-    }),
-  );
+const askUpload = (files) =>
+  uploadSheet(files, {
+    sheet,
+    album: albums.find((a) => location.hash === `#/manage/album/${a.slug}`)?.title,
+    done() {
+      if (state.changed) state.changed();
+      else location.hash = '#/manage';
+    },
+  });
+const upload = () => pickFiles(askUpload);
+const dropping = (e) => location.hash.startsWith('#/manage') && e.dataTransfer?.types.includes('Files');
+addEventListener('dragover', (e) => {
+  if (!dropping(e)) return;
+  e.preventDefault();
+  document.body.classList.add('dropping');
+});
+addEventListener('dragleave', (e) => !e.relatedTarget && document.body.classList.remove('dropping'));
+addEventListener('drop', (e) => {
+  if (!dropping(e)) return;
+  e.preventDefault();
+  document.body.classList.remove('dropping');
+  const files = [...e.dataTransfer.files].filter(({ type }) => type.startsWith('image/'));
+  if (files.length) askUpload(files);
+  else toast('Only pictures can be added here');
+});
 
 export const amount = (list) => {
   const mb = list.reduce((sum, f) => sum + bytes(f), 0) / 1024 ** 2;

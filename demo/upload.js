@@ -11,7 +11,16 @@ const plural = (n) => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
 export function pickFiles(then) {
   // Made here and not from a template: browsers only open the picker for something that belongs to the page.
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true });
-  input.onchange = () => input.files.length && then([...input.files]);
+  // And part of the page until it's done: Safari throws away one that isn't while iOS still prepares the pictures, and
+  // then they never arrive.
+  input.hidden = true;
+  document.body.append(input);
+  input.oncancel = () => input.remove();
+  input.onchange = () => {
+    const files = [...input.files];
+    input.remove();
+    if (files.length) then(files);
+  };
   input.click();
 }
 

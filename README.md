@@ -15,7 +15,7 @@ It comes in two looks: Liquid Glass, after iOS, and Material Expressive, after A
 ## Quick start
 
 ```sh
-npm install github:soheab-com/flickroll
+npm install github:soheab-com/flickroll#v0.1.0
 ```
 
 ```ts

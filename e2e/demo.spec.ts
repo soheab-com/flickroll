@@ -538,3 +538,47 @@ test('an album can be made while adding, and gets the cover you choose', async (
   await expect(page.getByText('This is the cover of Down the coast now')).toBeVisible();
   expect(await cover()).not.toBe(before);
 });
+
+test('the status bar takes the colour under it, and nothing colours the bottom', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('flickroll-demo:look', JSON.stringify({ look: 'material', edges: 'color' })),
+  );
+  await page.goto(at('#/manage'));
+  await expect(page.locator('.flk-tile').first()).toBeVisible();
+  const edge = page.locator('.flk-edge');
+  await expect(edge).toHaveCount(1);
+  await expect(edge).toBeHidden();
+  await page.evaluate(() => scrollTo(0, 700));
+  await expect(edge).toBeVisible();
+  // What Safari does: it asks what is on top there, whether it can be pressed or not.
+  const found = await page.evaluate(() => {
+    const strip = document.querySelector<HTMLElement>('.flk-edge')!;
+    const [header, box] = [document.querySelector<HTMLElement>('.flk-header')!, strip.getBoundingClientRect()];
+    for (const element of [strip, header]) element.style.pointerEvents = 'auto';
+    const above = document.elementFromPoint(innerWidth / 2, 3) === strip;
+    const color = getComputedStyle(strip).backgroundColor;
+    scrollTo(0, 0);
+    return { above, color, top: box.top, height: box.height };
+  });
+  expect(found).toMatchObject({ above: true, top: 0, height: 11 });
+  expect(found.color).toMatch(/^rgb\(/);
+  await expect(edge).toBeHidden();
+});
+
+test('a sheet follows the glass slider and the accent', async ({ page }) => {
+  await start(page, 'glass');
+  await page.goto(at('#/manage/settings'));
+  await page.getByRole('button', { name: /Appearance/ }).tap();
+  const sheet = page.getByRole('dialog');
+  const glass = () => sheet.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const slide = (value: number) => sheet.getByLabel('Glass tint').fill(String(value));
+  await slide(0);
+  await expect(sheet).toHaveCSS('backdrop-filter', /blur\(12px\)/);
+  await slide(100);
+  await expect(sheet).toHaveCSS('backdrop-filter', /blur\(26px\)/);
+  await sheet.getByRole('button', { name: 'orange' }).tap();
+  await page.waitForTimeout(400);
+  const orange = await glass();
+  await sheet.getByRole('button', { name: 'blue' }).tap();
+  await expect.poll(glass).not.toBe(orange);
+});

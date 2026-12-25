@@ -1,6 +1,6 @@
 import { describeDates } from './dates.js';
 import { icons, make, scrollerOf } from './dom.js';
-import { createEdges, type EdgeStyle, mixColors, pageColor, setThemeColor } from './edges.js';
+import { createEdge, type EdgeStyle, mixColors, pageColor, setThemeColor, veil } from './edges.js';
 import { createFilterBar, type Filter, type FilterState, type Sort } from './filters.js';
 import { tick } from './haptics.js';
 import { closeMenu, type MenuSection, openMenu } from './menu.js';
@@ -118,24 +118,25 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
 
   // The browser's bars -------------------------------------------------------------------------------------------------
   let style = options.edges ?? 'blur';
-  let strips: ReturnType<typeof createEdges> | null = null;
-  let painted = '';
+  let strip: ReturnType<typeof createEdge> | null = null;
+  let painted: string | null | undefined;
   function setEdges(next: EdgeStyle) {
     style = next;
     element.dataset.edges = next;
-    strips?.destroy();
-    strips = next === 'color' ? createEdges() : null;
-    painted = '';
+    strip?.destroy();
+    strip = next === 'color' ? createEdge() : null;
+    painted = undefined;
     paintEdges();
   }
   function paintEdges() {
     const over = element.classList.contains('flk-over');
     const colors = seen.flatMap(({ color }) => (color ? [color] : []));
-    const top = over && style !== 'plain' ? mixColors(colors.slice(0, 4)) : null;
-    const bottom = style === 'color' ? mixColors(colors.slice(-4)) : null;
-    if (`${top}${bottom}` === painted) return;
-    painted = `${top}${bottom}`;
-    strips?.set(top, bottom);
+    const mean = over && style !== 'plain' ? mixColors(colors.slice(0, 4)) : null;
+    // With the same veil as the blur below it, so one goes on in the other.
+    const top = mean && veil(mean, element.classList.contains('flk-light') ? 0 : 255);
+    if (top === painted) return;
+    painted = top;
+    strip?.set(top);
     setThemeColor(top ?? pageColor());
   }
 
@@ -229,7 +230,7 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     },
     setEdges,
     destroy() {
-      strips?.destroy();
+      strip?.destroy();
       away.abort();
       bar.destroy();
       element.remove();

@@ -244,9 +244,8 @@
   /* A little below the edge. Safari takes what touches the edge for a bar of its own and stops showing the page there. */
   .flk-header[data-edges=blur] { top: 12px; margin-top: 12px; padding-top: max(0px, calc(env(safe-area-inset-top, 0px) - 2px)); }
   .flk-header[data-edges=blur]::before, .flk-header[data-edges=blur]::after { top: -12px; }
-  .flk-edge { position: fixed; z-index: 1; left: 0; right: 0; height: 12px; pointer-events: none; }
-  .flk-edge-top { top: 0; }
-  .flk-edge-bottom { bottom: 0; }
+  /* Over the header, or Safari asks that for a colour and keeps the first one it saw. It skips anything of 10px or less. */
+  .flk-edge { position: fixed; z-index: 6; top: 0; left: 0; right: 0; height: 11px; pointer-events: none; }
   .flk-header > * { position: relative; z-index: 1; }
   .flk-header-line { display: flex; align-items: flex-start; gap: 8px; min-height: 48px; }
   .flk-header-line > * { pointer-events: auto; }

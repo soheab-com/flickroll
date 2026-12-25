@@ -1,4 +1,4 @@
-// The colour of the browser's own bars, above and below the page.
+// The colour of the browser's own bars.
 //
 // Android takes it from <meta name="theme-color">. Safari ignores that since iOS 26. It looks at what the page has at its
 // edges: something fixed that touches the edge gives its colour to the bar, and when nothing does the page itself shows
@@ -40,6 +40,17 @@ export function mixColors(colors: readonly string[]): string | null {
   return `#${mean.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
 }
 
+/** A `#rrggbb` colour half covered by black (0) or white (255), like the letters of the header need it. */
+export function veil(color: string, over: 0 | 255): string {
+  return `#${[1, 3, 5]
+    .map((i) =>
+      Math.round((Number.parseInt(color.slice(i, i + 2), 16) + over) / 2)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
 /** The colour along one edge of a picture, once `image.decode()` is done. Null when it can't be read. */
 export function edgeColor(image: HTMLImageElement, edge: 'top' | 'bottom' = 'top'): string | null {
   const canvas = document.createElement('canvas');
@@ -60,26 +71,21 @@ export function edgeColor(image: HTMLImageElement, edge: 'top' | 'bottom' = 'top
   }
 }
 
-/** Thin strips at the top and bottom that give their colour to Safari's bars. */
-export function createEdges() {
-  const strips = (['top', 'bottom'] as const).map((side) => {
-    const strip = document.createElement('div');
-    strip.className = `flk-edge flk-edge-${side}`;
-    strip.setAttribute('aria-hidden', 'true');
-    document.body.append(strip);
-    return strip;
-  });
+/**
+ * A thin strip at the top that gives its colour to the status bar. There is none at the bottom: Safari would paint its
+ * whole toolbar with it, and without one the pictures show through.
+ */
+export function createEdge() {
+  const strip = document.createElement('div');
+  strip.className = 'flk-edge';
+  strip.setAttribute('aria-hidden', 'true');
+  document.body.append(strip);
   return {
-    set(top: string | null, bottom: string | null) {
-      [top, bottom].forEach((color, i) => {
-        const strip = strips[i]!;
-        // Safari keeps the colour of something that is only see-through, so without a colour it has to be gone.
-        strip.style.display = color ? '' : 'none';
-        if (color && strip.style.backgroundColor !== color) strip.style.backgroundColor = color;
-      });
+    set(color: string | null) {
+      // Safari keeps the colour of something that is only see-through, so without a colour it has to be gone.
+      strip.style.display = color ? '' : 'none';
+      if (color && strip.style.backgroundColor !== color) strip.style.backgroundColor = color;
     },
-    destroy() {
-      for (const strip of strips) strip.remove();
-    },
+    destroy: () => strip.remove(),
   };
 }

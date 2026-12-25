@@ -454,7 +454,8 @@ function bottomBar(current, on) {
   };
 }
 const upload = () => {
-  const i = el('<input type="file" accept="image/*" multiple>');
+  // Made here and not from a template: browsers only open the picker for something that belongs to the page.
+  const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true });
   i.onchange = async () => {
     const done = (await Promise.allSettled([...i.files].map(add))).filter(
       ({ status }) => status === 'fulfilled',

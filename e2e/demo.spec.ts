@@ -340,3 +340,12 @@ test('a reload puts back the picture and the sheet on it, right where they were'
   await page.reload();
   await expect(page.locator('.lg-sheet')).toHaveCount(0);
 });
+
+test('a picture can be added, and is there', async ({ page }) => {
+  await start(page, 'material');
+  await page.goto(at('#/manage'));
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.dock').getByRole('button', { name: 'Upload' }).tap();
+  await (await chooser).setFiles('site/icon-180.png');
+  await expect(page.locator('.flk-header p')).toHaveText('55 items');
+});

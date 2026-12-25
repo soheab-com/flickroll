@@ -1,7 +1,7 @@
 // src/adapt.ts
 var COLUMNS = 26;
 var MOST = 700;
-var CONTRAST = 3.8;
+var CONTRAST = 4.5;
 var paper = null;
 var pictures = /* @__PURE__ */ new Map();
 var linear = (channel) => {
@@ -104,8 +104,8 @@ function brightnessOf(color) {
 var contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 function judge(behind, inks, wanted, now) {
   const { spots } = behind;
-  const dark = spots[Math.floor(spots.length * 0.12)] ?? 0;
-  const light = spots[Math.floor(spots.length * 0.88)] ?? 1;
+  const dark = spots[Math.floor(spots.length * 0.06)] ?? 0;
+  const light = spots[Math.floor(spots.length * 0.94)] ?? 1;
   const needs = ({ text, surface }) => {
     const hard = text > surface ? light : dark;
     for (let tint = wanted; tint < 1; tint += 0.03)
@@ -120,32 +120,6 @@ function judge(behind, inks, wanted, now) {
     if (!best || tint < best.tint - 0.09) best = { scheme, tint };
   }
   return best ?? { scheme: now, tint: wanted };
-}
-
-// src/bar.ts
-function createBar(options, close) {
-  const bar = document.createElement("header");
-  bar.className = "lg-sheet__bar";
-  const leading = document.createElement("div");
-  leading.className = "lg-sheet__bar-leading";
-  leading.append(...options.leading ?? []);
-  const title = document.createElement("h2");
-  title.className = "lg-sheet__title";
-  title.textContent = options.title ?? "";
-  const trailing = document.createElement("div");
-  trailing.className = "lg-sheet__bar-trailing";
-  trailing.append(...options.trailing ?? []);
-  if (options.close) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "lg-sheet__close";
-    button.setAttribute("aria-label", typeof options.close === "string" ? options.close : "Close");
-    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
-    button.addEventListener("click", close);
-    trailing.append(button);
-  }
-  bar.append(leading, title, trailing);
-  return bar;
 }
 
 // src/layer.ts
@@ -864,7 +838,7 @@ function edgePixels(width, height, corner, fade) {
   }
   return data;
 }
-function* paintBehind(canvas, words, again) {
+function* paintBehind(canvas, above, words, again) {
   const context = canvas.getContext("2d");
   if (!context) return false;
   const pen = context;
@@ -926,7 +900,7 @@ function* paintBehind(canvas, words, again) {
     }
   }
   function* paint(element, alpha) {
-    if (++looked > MOST2 || element.classList.contains("lg-sheet-layer")) return;
+    if (++looked > MOST2 || element === above || element.classList.contains("lg-sheet-layer")) return;
     const style = getComputedStyle(element);
     const own = alpha * Number(style.opacity);
     if (style.display === "none" || !own) return;
@@ -1028,6 +1002,7 @@ function mountBend(sheet, whole, words) {
   let flipped = false;
   let gone = false;
   let paintedAt = -Infinity;
+  let hidden = false;
   let stale = false;
   let timer;
   let frameId = 0;
@@ -1078,8 +1053,9 @@ function mountBend(sheet, whole, words) {
     if (gone) return;
     placed = "";
     place(last.dim, last.color);
-    box.style.visibility = ready && drawn ? "" : "hidden";
-    box.style.opacity = ready && drawn ? "1" : "0";
+    const seen = ready && drawn && !hidden;
+    box.style.visibility = seen ? "" : "hidden";
+    box.style.opacity = seen ? "1" : "0";
   }
   function place(dim, color) {
     last = { dim, color };
@@ -1122,7 +1098,7 @@ function mountBend(sheet, whole, words) {
       }
       if (!painting) {
         next = document.createElement("canvas");
-        painting = paintBehind(next, words(), refresh2);
+        painting = paintBehind(next, sheet, words(), refresh2);
       }
       while (performance.now() - start < budget) {
         const { done, value } = painting.next();
@@ -1130,6 +1106,7 @@ function mountBend(sheet, whole, words) {
         void still(next).then((shown) => {
           frameId = 0;
           if (gone) return;
+          if (!stale) hidden = false;
           paintedAt = performance.now();
           drawn = value;
           then = from;
@@ -1159,6 +1136,11 @@ function mountBend(sheet, whole, words) {
   return {
     refresh: refresh2,
     place,
+    hide() {
+      hidden = true;
+      if (frameId) stale = true;
+      show();
+    },
     destroy() {
       gone = true;
       clearTimeout(timer);
@@ -1167,6 +1149,41 @@ function mountBend(sheet, whole, words) {
       release(surface);
     }
   };
+}
+function bendEdge(element, options = {}) {
+  const { refresh: refresh2, hide, destroy } = mountBend(
+    element,
+    () => options.whole === true,
+    () => options.text === true
+  );
+  refresh2();
+  return { refresh: refresh2, hide, destroy };
+}
+
+// src/bar.ts
+function createBar(options, close) {
+  const bar = document.createElement("header");
+  bar.className = "lg-sheet__bar";
+  const leading = document.createElement("div");
+  leading.className = "lg-sheet__bar-leading";
+  leading.append(...options.leading ?? []);
+  const title = document.createElement("h2");
+  title.className = "lg-sheet__title";
+  title.textContent = options.title ?? "";
+  const trailing = document.createElement("div");
+  trailing.className = "lg-sheet__bar-trailing";
+  trailing.append(...options.trailing ?? []);
+  if (options.close) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "lg-sheet__close";
+    button.setAttribute("aria-label", typeof options.close === "string" ? options.close : "Close");
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
+    button.addEventListener("click", close);
+    trailing.append(button);
+  }
+  bar.append(leading, title, trailing);
+  return bar;
 }
 
 // src/spring.ts
@@ -3016,6 +3033,7 @@ function mountLiquidGlassSheet(options) {
   return new Sheet(options);
 }
 export {
+  bendEdge,
   createSpring,
   mountLiquidGlassSheet,
   rubberBand,

@@ -27,7 +27,7 @@ import { pages } from './pages.js';
 import { el, esc, fitTitle, icon, toast, wide } from './ui.js';
 import { onlyPictures, pickFiles, uploadSheet } from './upload.js';
 import { mountLiquidGlassNavbar } from './vendor/navbar/index.js';
-import { mountLiquidGlassSheet } from './vendor/sheet/index.js';
+import { bendEdge, mountLiquidGlassSheet } from './vendor/sheet/index.js';
 
 const page = document.getElementById('page');
 const state = {
@@ -45,8 +45,31 @@ const theme = () => {
     look: look.look,
     gap: look.look === 'material' ? 4 : 2,
     spring: { response: s.response, dampingRatio: s.damping },
+    ...detailsGlass(),
   };
 };
+/** The details below a picture are the same glass as the sheets, with some of the picture under it to show that. */
+function detailsGlass() {
+  if (!sheetLook().clear) return {};
+  let edge = null;
+  let still = 0;
+  return {
+    infoUnder: 30,
+    onInfo(panel, open) {
+      clearTimeout(still);
+      if (!open) {
+        edge?.destroy();
+        edge = null;
+        return;
+      }
+      edge?.hide();
+      still = setTimeout(() => {
+        if (edge) edge.refresh();
+        else edge = bendEdge(panel, { text: look.bendText });
+      }, 90);
+    },
+  };
+}
 const long = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const titles = new Set();
 const retitle = () => {
@@ -277,7 +300,7 @@ function lookSheet() {
               ['vibrant', 'Vibrant'],
               ['expressive', 'Expressive'],
             ])}</div><div class="opt"><b>Letter roundness</b><input type="range" min="0" max="100" value="${look.round}" data-range="round" aria-label="Letter roundness"></div><div class="list"><label class="row"><span class="grow">Shaped album covers<small>Cookies, clovers and suns</small></span><input class="switch" type="checkbox" switch role="switch" ${look.shapes ? 'checked' : ''} data-check="shapes"></label></div>`
-          : `<div class="opt"><b>Glass</b><input type="range" min="0" max="100" value="${look.clarity}" data-range="clarity" aria-label="Glass tint"><div class="ends"><span>Clear</span><span>Tinted</span></div></div><div class="list"><label class="row"><span class="grow">Bend text<small>Words curve into the edge of sheets too</small></span><input class="switch" type="checkbox" switch role="switch" ${look.bendText ? 'checked' : ''} data-check="bendText"></label></div>`
+          : `<div class="opt"><b>Glass</b><input type="range" min="0" max="100" value="${look.clarity}" data-range="clarity" aria-label="Glass tint"><div class="ends"><span>Clear</span><span>Tinted</span></div></div>${look.edges === 'plain' ? '' : `<div class="list"><label class="row"><span class="grow">Clear sheets<small>The whole sheet as clear as its edge, without frost</small></span><input class="switch" type="checkbox" switch role="switch" ${look.clearSheets ? 'checked' : ''} data-check="clearSheets"></label><label class="row"><span class="grow">Bend text<small>Words curve into the edge of sheets too</small></span><input class="switch" type="checkbox" switch role="switch" ${look.bendText ? 'checked' : ''} data-check="bendText"></label></div>`}`
       }
       <div class="opt"><b>${m ? 'Status bar while scrolling' : 'Status bar and sheets'}</b>${seg('edges', [
         ['blur', 'Blur'],

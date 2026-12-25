@@ -77,8 +77,8 @@
     background: var(--_lg-glass);
     border-radius: var(--_lg-radius) var(--_lg-radius) 0 0;
     box-shadow: 0 -1px 0 var(--lg-sheet-rim, var(--_lg-rim)), 0 -10px 40px var(--lg-sheet-shadow, var(--_lg-shadow));
-    -webkit-backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(1.7);
-    backdrop-filter: var(--lg-sheet-refraction-filter, blur(0px)) blur(var(--lg-sheet-blur, 20px)) saturate(1.7);
+    -webkit-backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(var(--lg-sheet-saturation, 1.7));
+    backdrop-filter: var(--lg-sheet-refraction-filter, blur(0px)) blur(var(--lg-sheet-blur, 20px)) saturate(var(--lg-sheet-saturation, 1.7));
     transform: translate3d(0, 100%, 0);
     will-change: transform;
     outline: none;
@@ -327,8 +327,8 @@
     padding: 0;
     background: color-mix(in srgb, var(--lg-sheet-background, var(--_lg-surface)) calc(100% - var(--lg-sheet-transparency, 14) * 1%), transparent);
     box-shadow: 0 -1px 0 var(--lg-sheet-rim, var(--_lg-rim)), 0 -10px 40px var(--lg-sheet-shadow, var(--_lg-shadow));
-    -webkit-backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(1.7);
-    backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(1.7);
+    -webkit-backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(var(--lg-sheet-saturation, 1.7));
+    backdrop-filter: blur(var(--lg-sheet-blur, 20px)) saturate(var(--lg-sheet-saturation, 1.7));
     text-shadow: 0 0 9px color-mix(in srgb, var(--lg-sheet-background, var(--_lg-surface)) calc(var(--lg-sheet-clear, 0) * 85%), transparent);
     transition: background-color .3s, color .3s;
     max-width: none;
@@ -369,7 +369,7 @@
   .lg-sheet__bend { position: absolute; inset: 0 0 auto; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; transition: opacity .25s; }
   .lg-sheet__bend :is(canvas, img) { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
   .lg-sheet__bend-shade, .lg-sheet__bend-tint { position: absolute; inset: 0; }
-  .lg-sheet__bend-tint { background: var(--_lg-glass); transition: background-color .3s; }
+  .lg-sheet__bend-tint { background: var(--lg-sheet-bend-tint, var(--_lg-glass)); transition: background-color .3s; }
   .lg-sheet__refraction-lens { position: absolute; inset: 0; }
   .lg-sheet__refraction-frame { position: absolute; inset: 0; overflow: hidden; contain: paint; }
 

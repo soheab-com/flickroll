@@ -38,6 +38,7 @@ export const look = {
   shapes: true,
   edges: 'blur',
   bendText: false,
+  clearSheets: false,
   haptics: true,
 };
 try {
@@ -54,11 +55,15 @@ export const usePhoto = (hex) => {
     apply();
   }
 };
+/** Rows on clear glass are nearly solid. */
+const CARD = 'light-dark(rgb(255 255 255 / .8), rgb(30 30 34 / .74))';
+const WELL = 'light-dark(rgb(222 225 229 / .86), rgb(48 48 54 / .8))';
 /** What sheets and the panel beside a picture are made of. The choice for the status bar counts for them as well. */
 export function sheetLook() {
   if (look.look === 'material') return { face: 'var(--m-surface-container-low)', clear: 0, blur: 0 };
-  const clear = Math.round(82 - look.clarity * 0.74);
-  const blur = Math.round(12 + look.clarity * 0.14);
+  // Without frost the picture behind stays sharp, so a little more tint keeps words apart from it.
+  const clear = Math.round((82 - look.clarity * 0.74) * (look.clearSheets ? 0.75 : 1));
+  const blur = look.clearSheets ? 0 : Math.round(12 + look.clarity * 0.14);
   if (look.edges === 'plain') return { face: 'var(--raised)', clear: 0, blur: 0 };
   if (look.edges === 'color')
     return {
@@ -158,9 +163,13 @@ export function apply() {
   };
   const { face, clear, blur } = sheetLook();
   set['--sheet-face'] = face;
-  // The panel beside a picture doesn't look at what is behind it, so it keeps enough of its colour to be read.
-  set['--sheet-fill'] = `${Math.max(60, 100 - clear)}%`;
+  set['--sheet-fill'] = `${100 - clear}%`;
   set['--sheet-blur'] = `${blur}px`;
+  set['--lg-sheet-saturation'] = blur ? 1.7 : 1;
+  const solid = clear && !blur;
+  for (const [name, value] of Object.entries({ '--sheet-card': CARD, '--sheet-well': WELL, '--sheet-nudge': '6px' }))
+    if (solid) set[name] = value;
+    else root.style.removeProperty(name);
   if (look.look === 'material' && !scheme) {
     // The first frame has the colours from last time. These come right after.
     void import('./vendor/material-colours.js').then((made) => {

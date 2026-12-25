@@ -1,6 +1,7 @@
 // Everything behind Collections. Each page gets what it needs from app.js and draws itself again after a change.
 import { icons, mountGrid, mountHeader, openMenu, openViewer, setHaptics } from '../src/index.js';
-import { albums, bytes, library, live, log, mark, photo, save, startOver, store } from './data.js';
+import { albums, archived, bytes, library, live, log, mark, photo, save, startOver, store, there } from './data.js';
+import { lockName } from './locks.js';
 import { change } from './look.js';
 import { asset, el, github, icon, REPO, toast } from './ui.js';
 
@@ -90,8 +91,8 @@ export const pages = [
       };
       for (const [name, files] of groups) {
         const open = () => {
-          const before = files.map(({ lock, rules }) => ({ lock, rules }));
-          for (const f of files) mark(f, { lock: null, rules: null });
+          const before = files.map(({ lock, rules, saved }) => ({ lock, rules, saved }));
+          for (const f of files) mark(f, { lock: null, rules: null, saved: null });
           log(
             'lock-open',
             `${plural(files.length, 'file')} no longer ${files.length === 1 ? 'asks' : 'ask'} for: ${name}`,
@@ -134,6 +135,33 @@ export const pages = [
           ),
         );
       main.append(el('<div class="foot"></div>'));
+    },
+  },
+  {
+    id: 'locks',
+    icon: 'key-round',
+    title: 'Saved locks',
+    count: () => store.locks.length,
+    draw({ main, head, saveLock }) {
+      const add = el(`<button class="pill glass" type="button" aria-label="New lock">${icon('plus')}</button>`);
+      add.onclick = () => saveLock(null);
+      head(add);
+      if (!store.locks.length)
+        return main.append(
+          none('No saved locks', 'Make one, such as “Family”, and choose it for as many files as you like.'),
+        );
+      const rows = store.locks.map((lock) => {
+        const uses = there().filter((f) => f.saved === lock.id).length;
+        const made = row({
+          tag: 'button',
+          lead: icon2('key-round'),
+          name: lock.name,
+          detail: `${lockName(lock)}. ${uses ? plural(uses, 'file') : 'Not used yet'}`,
+        });
+        made.onclick = () => saveLock(lock);
+        return made;
+      });
+      main.append(block('', rows), el('<div class="foot"></div>'));
     },
   },
   {
@@ -347,6 +375,77 @@ export const pages = [
         main.append(card);
       }
       main.append(el('<div class="foot"></div>'));
+    },
+  },
+  {
+    id: 'archive',
+    icon: 'archive',
+    title: 'Archive',
+    count: () => archived().length,
+    draw({ main, state, theme, look, head, draw, facts, access }) {
+      const files = archived().sort((a, b) => b.date - a.date);
+      if (!files.length) {
+        head();
+        return main.append(
+          none(
+            'Nothing in the archive',
+            'Hold a picture and choose Archive. It leaves the library, but its link keeps working.',
+          ),
+        );
+      }
+      const back = (list) => {
+        for (const f of list) mark(f, { archived: null });
+        log('undo-2', `${list.length === 1 ? list[0].name : plural(list.length, 'file')} came back from the archive`);
+        state.viewer?.destroy();
+        state.viewer = null;
+        draw();
+        toast('Back in the library', () => {
+          for (const f of list) mark(f, { archived: Date.now() });
+          draw();
+        });
+      };
+      state.changed = draw;
+      const items = files.map((f) => photo(f));
+      const menu = (list) => [
+        {
+          many: false,
+          choices: [
+            { label: 'Back to library', icon: icon('undo-2'), closes: true, pick: () => back(list) },
+            { label: 'Access', icon: icon('lock'), closes: true, pick: () => access(list) },
+          ],
+        },
+      ];
+      const header = mountHeader(main, {
+        title: 'Archive',
+        items,
+        look: look.look,
+        edges: look.edges,
+        locale: 'en-GB',
+        onChange() {},
+      });
+      state.header = header;
+      const grid = mountGrid(main, {
+        ...theme(),
+        items,
+        label: 'Archive',
+        menu,
+        onView: (seen) => header.view(seen),
+        onOpen(index) {
+          state.viewer = openViewer(grid, {
+            ...theme(),
+            index,
+            menu: (f) => menu([f]),
+            title: (f) => ({ title: f.name, detail: 'In the archive' }),
+            info: (f) => facts(f, true),
+            actions: [
+              { id: 'lock', label: 'Access', icon: icon('lock'), run: (f) => access([f]) },
+              { id: 'back', label: 'Back to library', icon: icon('undo-2'), run: (f) => back([f]) },
+            ],
+          });
+        },
+      });
+      state.grid = grid;
+      main.append(el('<div class="foot">Not in the library or in albums. Their own links keep working.</div>'));
     },
   },
   {

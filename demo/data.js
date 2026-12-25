@@ -1,5 +1,5 @@
 import { filePreview, pdfFile, textFile } from '../src/files/index.js';
-import { lockName } from './locks.js';
+import { lockName, readLock } from './locks.js';
 import PHOTOS from './photos.json';
 import { asset, icon } from './ui.js';
 
@@ -15,8 +15,13 @@ const P = Object.fromEntries(
   ['coast', 'autumn', 'night'].map((name) => [name, all.filter(({ f }) => f.startsWith(name))]),
 );
 // Samples. The ids are the ones Discord uses in its own documentation.
-const PASSWORD = { all: false, password: true, people: [], server: null, devices: false };
-const FRIENDS = { ...PASSWORD, people: ['80351110224678912', '82198898841029460'] };
+const PASSWORD = { rules: [{ kind: 'password', kept: true }] };
+const FRIENDS = {
+  rules: [
+    { kind: 'password', kept: true },
+    { kind: 'people', values: { ids: ['80351110224678912', '82198898841029460'] } },
+  ],
+};
 const now = new Date();
 const day = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 14, 12);
 const views = [412, 96, 38, 1204, 7, 55, 260, 18, 0, 73, 149, 31];
@@ -54,7 +59,7 @@ const EMPTY = { c: '#7d8590', src: 'data:image/svg+xml,%3Csvg xmlns="http://www.
 const makeAlbum = (about) => ({
   ...about,
   get files() {
-    return library.filter((f) => f.album === this.title && !f.gone);
+    return library.filter((f) => f.album === this.title && !f.gone && !f.archived);
   },
   get cover() {
     return this.files.find((f) => !f.paper) ?? { ...EMPTY, small: EMPTY.src };
@@ -225,8 +230,11 @@ first.coast[4].album = null;
 Object.assign(first.coast[9], { rules: PASSWORD, lock: lockName(PASSWORD) });
 /** Everything there is, with what is in the trash. */
 export const library = [...Object.values(first).flat(), ...papers, ...moving].sort((a, b) => b.date - a.date);
-/** Everything that isn't in the trash. */
-export const live = () => library.filter((f) => !f.gone);
+/** Everything that isn't in the trash or the archive. */
+export const live = () => library.filter((f) => !f.gone && !f.archived);
+/** Put away: out of sight, but it still opens with its link. */
+export const archived = () => library.filter((f) => !f.gone && f.archived);
+export const there = () => library.filter((f) => !f.gone);
 
 // What you do here stays on this device: marks on files, and everything else in one store.
 const keep = (name, value) => {
@@ -245,7 +253,10 @@ const kept = (name) => {
 };
 const marks = kept('marks') ?? {};
 const byId = new Map(library.map((f) => [f.id, f]));
-for (const f of library) Object.assign(f, marks[f.id]);
+for (const f of library) {
+  Object.assign(f, marks[f.id]);
+  if (f.rules) f.rules = readLock(f.rules);
+}
 export function mark(f, change) {
   Object.assign(f, change);
   // Pages work with copies, so the original has to know too.
@@ -259,6 +270,7 @@ export const store = {
   access: {},
   secrets: {},
   solved: [],
+  locks: [],
   links: [
     { id: 'l1', what: 'Down the coast', ends: ago(-24 * 6), opens: 12, most: 25 },
     { id: 'l2', what: 'After dark', ends: ago(-20), opens: 3, most: 5 },

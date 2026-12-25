@@ -46,6 +46,10 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 - `remove()` lets the picture fall into the button that was pressed, opens the bin for it and goes on to the next. `confirmFrom` asks first, from the same button. A selection in the grid falls in the same way with `toss()`.
 - Every movement is a spring you can catch midway.
 
+**Locks**
+- `@soheab-com/flickroll/locks` has the screens for locked pictures: a form for what a lock asks for (`mountLockEditor`), with saved locks to choose from, and the page for who isn't let in yet (`mountGate`). A password, Discord people, a Discord server and your own devices are ready to use, and you can add kinds of your own.
+- Only the screens. Whether someone may pass is for your server to check, or a lock is just for show.
+
 **Videos and GIFs**
 - Play, scrub over a strip of frames, step one frame at a time, 0.25× to 2×, sound, repeat, picture in picture, and save the frame on screen. Hold the picture for double speed.
 - GIFs get the same controls, through a small decoder of its own. Browsers can't pause a GIF.

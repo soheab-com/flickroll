@@ -100,7 +100,7 @@ for (const look of ['glass', 'material'] as const)
       await expect(page.getByText('Type a password')).toBeVisible();
       await page.getByLabel('New password').fill('secret');
       await page.getByRole('button', { name: 'Save' }).tap();
-      await expect(page.getByText('Saved')).toBeVisible();
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible();
       await expect(page.locator('.flk-tile[data-index="0"] .flk-badge')).toHaveCount(1);
       expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('secret"');
       await page.waitForTimeout(500);
@@ -204,15 +204,15 @@ test('Discord people and servers are chosen by their id', async ({ page }) => {
   const field = page.getByLabel('Discord user ID');
   await field.fill('someone');
   await page.getByRole('button', { name: 'Add', exact: true }).tap();
-  await expect(page.getByText('not a name')).toBeVisible();
+  await expect(page.getByText('A user ID is a number')).toBeVisible();
   // Several at once, also as a mention.
   await field.fill('80351110224678912, <@82198898841029460>');
   await page.getByRole('button', { name: 'Add', exact: true }).tap();
-  await expect(page.locator('.tag')).toHaveCount(2);
+  await expect(page.locator('.flk-lock-tag')).toHaveCount(2);
   await page.getByRole('button', { name: 'Remove 80351110224678912' }).tap();
   await page.getByRole('switch', { name: 'Discord server' }).tap();
   await page.getByRole('button', { name: 'Save' }).tap();
-  await expect(page.getByText('A server ID is a number')).toBeVisible();
+  await expect(page.getByText('Fill in the server ID')).toBeVisible();
   await page.getByLabel('Discord server ID').fill('197038439483310086');
   await page.getByRole('button', { name: 'All are needed' }).tap();
   await expect(page.locator('.outcome')).toHaveText('Asks for: 1 person on Discord and Discord server …0086.');
@@ -222,7 +222,7 @@ test('Discord people and servers are chosen by their id', async ({ page }) => {
   await page.waitForTimeout(700);
   await hold(page, 0, 'Access');
   await page.waitForTimeout(500);
-  await expect(page.locator('.tag')).toHaveText('82198898841029460');
+  await expect(page.locator('.flk-lock-tag')).toHaveText('82198898841029460');
   await expect(page.getByLabel('Discord server ID')).toHaveValue('197038439483310086');
   await expect(page.getByRole('button', { name: 'All are needed' })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -244,7 +244,7 @@ test('a link only file is left out of its album and opens with its own link', as
   const first = await link();
   expect(first).toMatch(/^#\/f\/[\w-]{22}$/);
   await page.getByRole('button', { name: 'Save' }).tap();
-  await expect(page.getByText('Saved')).toBeVisible();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   expect(await inAlbum()).toContain('18 pictures');
   // Guessing its name does not work, its link does.
   await page.goto(at('#/open/coast-01'));
@@ -348,4 +348,70 @@ test('a picture can be added, and is there', async ({ page }) => {
   await page.locator('.dock').getByRole('button', { name: 'Upload' }).tap();
   await (await chooser).setFiles('site/icon-180.png');
   await expect(page.locator('.flk-header p')).toHaveText('55 items');
+});
+
+test('a lock with a name is used for several files, and changes everywhere at once', async ({ page }) => {
+  await start(page, 'material');
+  await page.goto(at('#/manage/locks'));
+  await page.getByRole('button', { name: 'New lock' }).tap();
+  await page.getByLabel('Name').fill('<i>Family</i>');
+  await page.getByRole('switch', { name: 'Password' }).tap();
+  await page.getByRole('button', { name: 'Save' }).tap();
+  await expect(page.getByText('Type a password')).toBeVisible();
+  await page.getByLabel('New password').fill('sesame');
+  await page.getByRole('button', { name: 'Save' }).tap();
+  await expect(page.locator('.row', { hasText: '<i>Family</i>' })).toContainText('Password. Not used yet');
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('sesame');
+
+  await page.goto(at('#/manage'));
+  for (const index of [0, 1]) {
+    await hold(page, index, 'Access');
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: '<i>Family</i>' }).tap();
+    await expect(page.locator('.outcome')).toHaveText('Asks for: <i>Family</i>.');
+    await page.getByRole('button', { name: 'Save' }).tap();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+  }
+  await page.goto(at('#/manage/locks'));
+  await page.locator('.row', { hasText: 'Family' }).tap();
+  await page.getByLabel('Name').fill('Friends');
+  await page.getByRole('button', { name: 'Save' }).tap();
+  await expect(page.locator('.row', { hasText: 'Friends' })).toContainText('2 files');
+  await page.goto(at('#/manage/access'));
+  await expect(page.getByRole('heading', { name: /^Friends/ })).toBeVisible();
+});
+
+test('the archive: out of the library, but its link works', async ({ page }) => {
+  await start(page, 'glass', true);
+  await page.goto(at('#/manage'));
+  const count = page.locator('.flk-header p');
+  await expect(count).toHaveText('54 items');
+  const name = await page.locator('.flk-tile[data-index="0"]').getAttribute('aria-label');
+  await hold(page, 0, 'Archive');
+  await expect(count).toHaveText('53 items');
+  await expect(page.getByText('Archived', { exact: true })).toBeVisible();
+  // From the viewer the next one comes in.
+  await page.locator('.flk-tile[data-index="0"]').tap();
+  await page.waitForTimeout(700);
+  const next = await page.locator('.flk-title span').innerText();
+  await page.locator('.flk-tools').getByRole('button', { name: 'More' }).tap();
+  await page.getByRole('menuitem', { name: 'Archive' }).tap();
+  await expect(page.locator('.flk-title span')).not.toHaveText(next);
+
+  await page.goto(at('#/manage/archive'));
+  await expect(page.locator('.flk-tile')).toHaveCount(2);
+  const id = await page.evaluate(() => {
+    const marks = JSON.parse(localStorage.getItem('flickroll-demo:marks')!);
+    return Object.keys(marks).find((key) => marks[key].archived)!;
+  });
+  await page.goto(at(`#/open/${id}`));
+  await expect(page.locator('.flk-viewer')).toBeVisible();
+  await page.goto(at('#/manage/archive'));
+  await hold(page, 0, 'Back to library');
+  await hold(page, 0, 'Back to library');
+  await expect(page.getByText('Nothing in the archive')).toBeVisible();
+  await page.goto(at('#/manage'));
+  await expect(count).toHaveText('54 items');
+  await expect(page.locator('.flk-tile[data-index="0"]')).toHaveAttribute('aria-label', name!);
 });

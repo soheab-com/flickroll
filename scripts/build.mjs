@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 
 rmSync('dist', { recursive: true, force: true });
 await build({
-  entryPoints: { index: 'src/index.ts', files: 'src/files/index.ts' },
+  entryPoints: { index: 'src/index.ts', files: 'src/files/index.ts', locks: 'src/locks/index.ts' },
   bundle: true,
   splitting: true,
   chunkNames: 'shared-[hash]',
@@ -16,5 +16,5 @@ await build({
   sourcemap: true,
   outdir: 'dist',
 });
-await build({ entryPoints: ['src/flickroll.css'], minify: true, outdir: 'dist' });
+await build({ entryPoints: ['src/flickroll.css', 'src/locks.css'], minify: true, outdir: 'dist' });
 execFileSync('npx', ['tsc', '-p', 'tsconfig.build.json'], { stdio: 'inherit' });

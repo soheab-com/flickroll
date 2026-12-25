@@ -158,3 +158,32 @@ test('a choice can ask a question from the same picture', async ({ page }) => {
     await page.waitForTimeout(400);
   }
 });
+
+test('new items wait for the finger that holds a picture', async ({ page }) => {
+  await page.goto('/examples/?menu&n=60');
+  await page.getByText('Album 2', { exact: true }).tap();
+  const finger = await touch(page);
+  const box = (await page.locator('.flk-tile[data-index="1"]').boundingBox())!;
+  const from = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  await finger.down(from);
+  await page.waitForTimeout(150);
+  // Something was uploaded or deleted elsewhere in the meantime.
+  const set = () =>
+    page.evaluate(() => {
+      const { grid } = (window as unknown as { demo: { grid: { items: object[]; setItems(items: object[]): void } } })
+        .demo;
+      grid.setItems(grid.items.slice(1));
+      return grid.items.length;
+    });
+  expect(await set()).toBe(60);
+  await page.waitForTimeout(500);
+  const item = (await page.getByRole('menuitem').first().boundingBox())!;
+  await finger.move([from], [[item.x + 40, item.y + item.height / 2]]);
+  await finger.up();
+  await expect(page.locator('.flk-menu.flk-shown')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { demo: { grid: { items: object[] } } }).demo.grid.items.length),
+    )
+    .toBe(59);
+});

@@ -1,4 +1,5 @@
 @import url(../../src/flickroll.css);
+@import url(../../src/locks.css);
 @font-face { font-family: Anybody; src: url(fonts/anybody.woff2) format('woff2'); font-weight: 100 900; font-stretch: 50% 150%; font-display: block; }
 @font-face { font-family: 'Instrument Sans'; src: url(fonts/instrument-sans.woff2) format('woff2'); font-weight: 400 700; font-stretch: 75% 100%; font-display: swap; }
 :root {
@@ -83,3 +84,5 @@ footer { padding-top: 28px; border-top: 1px solid var(--line); font-size: 15px; 
   .api summary { min-height: 54px; } .code pre { font-size: 13.5px; }
   .far { display: none !important; } .top { gap: 8px; } .top nav { min-width: 0; margin-right: -6px; } .top nav a { padding: 0 clamp(7px, 2.7vw, 12px); font-size: 15px; } .home { font-size: clamp(19px, 5.8vw, 24px); }
 }
+
+.lock-form { display: grid; gap: 12px; padding: 18px; } .lock-outcome { margin: 0; font-weight: 600; } .lock-gate { min-height: 330px; display: grid; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); } .lock-gate > .lock-outcome { place-self: center; }

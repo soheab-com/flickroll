@@ -13,6 +13,20 @@ const drawing = (path: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 
 export const icons = {
+  close: drawing('<path d="M18 6 6 18M6 6l12 12"/>'),
+  lock: drawing('<rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  key: drawing(
+    '<circle cx="8.500" cy="15.500" r="4"/><path d="m11.500 12.500 8-8M16.500 7.500l2.500 2.500M14 10l1.800 1.800"/>',
+  ),
+  people: drawing(
+    '<circle cx="9" cy="8.500" r="3.500"/><path d="M3 20v-1.500A4.500 4.500 0 0 1 7.500 14h3a4.500 4.500 0 0 1 4.500 4.500V20M16 5.200a3.500 3.500 0 0 1 0 6.600M18 14.300a4.500 4.500 0 0 1 3 4.200V20"/>',
+  ),
+  server: drawing(
+    '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.500v.1M7 16.500v.1"/>',
+  ),
+  shield: drawing(
+    '<path d="M12 3.500c2 1.700 4.500 2.700 7 2.700V12c0 4.500-3 7.300-7 8.600-4-1.300-7-4.100-7-8.600V6.200c2.500 0 5-1 7-2.700z"/>',
+  ),
   back: drawing('<path d="m15 18-6-6 6-6"/>'),
   next: drawing('<path d="m9 18 6-6-6-6"/>'),
   arrow: drawing('<path d="M19 12H5m7-7-7 7 7 7"/>'),

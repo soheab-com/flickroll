@@ -36,7 +36,12 @@
       "types": "./dist/files/index.d.ts",
       "import": "./dist/files.js"
     },
+    "./locks": {
+      "types": "./dist/locks/index.d.ts",
+      "import": "./dist/locks.js"
+    },
     "./flickroll.css": "./dist/flickroll.css",
+    "./locks.css": "./dist/locks.css",
     "./package.json": "./package.json"
   },
   "files": [

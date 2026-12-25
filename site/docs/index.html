@@ -180,6 +180,42 @@
   <p>A <code>preview</code> plays silently in the grid while the pointer rests on it.</p>
 </section>
 
+<section id="locks">
+  <h2>Locks</h2>
+  <p>A separate import has the screens for locked pictures: the form for what a lock asks for, and the page for who isn’t let in yet. <strong>They protect nothing by themselves.</strong> Your server has to check who may have a file, or anyone can still open its address.</p>
+  <figure class="live" data-live="locks"><figcaption>Turn something on. The password of the page below it is “open”.</figcaption></figure>
+  <pre data-lang="ts">
+    import { discordPeople, mountGate, mountLockEditor, passwordKind } from '@soheab-com/flickroll/locks';
+    import '@soheab-com/flickroll/locks.css';
+
+    const editor = mountLockEditor(sheet, {
+      kinds: [passwordKind, discordPeople],
+      value: photo.lock,
+      saved: [{ id: 'family', name: 'Family', rules: [{ kind: 'password', kept: true }] }],
+      onChange: (choice, name) => {
+        outcome.textContent = name ? `Asks for: ${name}` : 'Anyone can open it';
+      },
+    });
+    save.onclick = () => {
+      if (editor.check()) store(photo, editor.value);
+    };
+
+    // For who isn't let in yet
+    mountGate(page, {
+      title: 'This album is locked',
+      onPassword: async (password) => (await unlock(password)) || 'That isn’t the password.',
+      ways: [{ label: 'Log in with Discord', href: '/login' }],
+    });
+  </pre>
+  <p>A password is never given back to the form. A rule with <code>kept: true</code> has one that isn’t shown, and comes back like that when it was left alone. A kind of your own is an object with a name, an icon and its fields.</p>
+  {{api locks/editor LockEditorOptions}}
+  {{api locks/editor LockEditor}}
+  {{api locks/gate GateOptions}}
+  {{api locks/kinds LockKind}}
+  {{api locks/kinds LockField}}
+  {{api locks/kinds LockRule}}
+</section>
+
 <section id="files">
   <h2>Text, code and PDF</h2>
   <p>A separate import reads files: colours for about 60 kinds of code, line numbers, finding, wrapping, tidied JSON and CSV as a table. <strong>Nothing in a file ever runs.</strong> Its text goes on the page as text, never as HTML, and scripts and links inside a PDF are never loaded.</p>

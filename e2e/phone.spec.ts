@@ -212,9 +212,9 @@ test('the header looks at where the library starts, not the page', async ({ page
   await expect(header.locator('p')).toHaveText('240 items');
   await page.evaluate(() => scrollTo(0, 900));
   await expect(header).toHaveClass(/flk-over/);
-  // The title goes back to the start of the library, below the header's own margin.
+  // The title goes back to the start of the library, with the space the header keeps above itself.
   await header.locator('h1').tap();
-  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(612);
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(600);
   await expect(header).not.toHaveClass(/flk-over/);
 });
 

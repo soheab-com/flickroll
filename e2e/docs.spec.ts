@@ -14,7 +14,7 @@ test('every example in the docs starts, and nothing sticks out', async ({ page }
   for (const figure of await page.locator('[data-live]').all()) {
     await figure.scrollIntoViewIfNeeded();
     const name = await figure.getAttribute('data-live');
-    if (name !== 'ticks') await expect(figure.locator('.flk-tile').first()).toBeVisible();
+    if (!['ticks', 'locks'].includes(name!)) await expect(figure.locator('.flk-tile').first()).toBeVisible();
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   // The tables come from the source, so they have what is in there.

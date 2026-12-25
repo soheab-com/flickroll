@@ -695,11 +695,30 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   let holding = 0;
   let creeping = 0;
   let swallow = false;
+  /** New items that came while a finger was on a picture. Replacing that one would lose the finger. */
+  let waiting: readonly T[] | null = null;
+  function setItems(next: readonly T[]) {
+    if (drag?.touch) {
+      waiting = next;
+      return;
+    }
+    waiting = null;
+    rearrange(() => {
+      items = next;
+      const ids = new Set(next.map((item) => item.id));
+      selected = new Set([...selected].filter((id) => ids.has(id)));
+    });
+  }
   function stopDrag() {
     clearTimeout(holding);
     cancelAnimationFrame(creeping);
     drag?.box?.remove();
     drag = null;
+    if (!waiting) return;
+    // After what letting go does, which is still about the pictures as they were.
+    const next = waiting;
+    waiting = null;
+    setTimeout(() => signal.aborted || setItems(next));
   }
   const indexOf = (target: EventTarget | null) => {
     const tile = target instanceof Element ? target.closest<HTMLElement>('.flk-tile') : null;
@@ -994,13 +1013,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
         step = Math.min(step, steps().length - 1);
       });
     },
-    setItems(next) {
-      rearrange(() => {
-        items = next;
-        const ids = new Set(next.map((item) => item.id));
-        selected = new Set([...selected].filter((id) => ids.has(id)));
-      });
-    },
+    setItems,
     setLook(next) {
       look = next.look ?? look;
       gap = next.gap ?? gap;

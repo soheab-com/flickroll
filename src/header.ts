@@ -60,7 +60,8 @@ export function mountHeader<T extends Photo>(host: HTMLElement, options: HeaderO
     const past = passed();
     if (past > 1) tick();
     scroller.scrollTo({
-      top: Math.max(0, scroller.scrollTop - Math.max(0, past)),
+      // The header can keep some space above itself, which belongs to the top as well.
+      top: Math.max(0, scroller.scrollTop - Math.max(0, past) - Number.parseFloat(getComputedStyle(element).marginTop)),
       behavior: reducedMotion() ? 'instant' : 'smooth',
     });
   });

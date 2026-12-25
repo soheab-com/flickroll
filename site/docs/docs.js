@@ -13,6 +13,14 @@ import {
   setHaptics,
   tick,
 } from '../../src/index.js';
+import {
+  discordPeople,
+  discordServer,
+  mountGate,
+  mountLockEditor,
+  ownDevices,
+  passwordKind,
+} from '../../src/locks/index.js';
 
 import { check, choice, copyButtons, dated, exampleFilters, knob, picture, range, writeCode } from '../kit.js';
 
@@ -103,6 +111,35 @@ const examples = {
     const grid = show(figure, items, { grid: { menu, selectable: true } });
   },
   moving: (figure) => show(figure, ['v-bunny', 'g-hop'].map(picture), { grid: { shape: 'whole' } }),
+  locks(figure) {
+    const editor = document.createElement('div');
+    const outcome = Object.assign(document.createElement('p'), { className: 'lock-outcome' });
+    const gate = Object.assign(document.createElement('div'), { className: 'box lock-gate' });
+    const box = Object.assign(document.createElement('div'), { className: 'lock-form' });
+    box.append(editor, outcome);
+    figure.prepend(box, gate);
+    outcome.setAttribute('role', 'status');
+    mountLockEditor(editor, {
+      kinds: [passwordKind, discordPeople, discordServer, ownDevices],
+      look,
+      saved: [{ id: 'family', name: 'Family', rules: [{ kind: 'password', kept: true }] }],
+      onChange: (_, name) => {
+        outcome.textContent = name ? `Asks for: ${name}.` : 'Anyone can open it.';
+      },
+    });
+    mountGate(gate, {
+      look,
+      title: 'This album is locked',
+      text: 'Enter the password.',
+      onPassword: async (password) => {
+        if (password !== 'open') return 'That isn’t the password. Try “open”.';
+        gate.replaceChildren(
+          Object.assign(document.createElement('p'), { className: 'lock-outcome', textContent: 'You’re in.' }),
+        );
+        return true;
+      },
+    });
+  },
   async files(figure) {
     // The room it takes, while the files are on their way.
     figure.style.paddingTop = `${figure.clientWidth / (figure.clientWidth < 700 ? 3 : 4)}px`;

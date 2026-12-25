@@ -17,8 +17,9 @@ import {
   snapshot,
   tick,
 } from '../src/index.js';
-import { accessSheet, secret } from './access.js';
-import { add, addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, store } from './data.js';
+import { mountGate } from '../src/locks/index.js';
+import { accessSheet, lockSheet, secret } from './access.js';
+import { add, addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, store, there } from './data.js';
 import { who } from './locks.js';
 import { change, isDark, look, onLook, palettes, schemeVars, spring, usePhoto } from './look.js';
 import { pages } from './pages.js';
@@ -115,7 +116,7 @@ function putBack() {
   }
   if (was?.at !== location.hash) return;
   for (const about of was.sheets) {
-    const files = (about.files ?? []).map((id) => live().find((f) => f.id === id)).filter(Boolean);
+    const files = (about.files ?? []).map((id) => there().find((f) => f.id === id)).filter(Boolean);
     if (files.length !== (about.files ?? []).length) continue;
     returning = about;
     if (about.name === 'look') lookSheet();
@@ -543,6 +544,7 @@ function managePage(kind) {
           { label: all ? 'Remove favourite' : 'Favourite', icon: icons.heart, ...quiet, pick: () => actions.fav(list) },
           { label: 'Add to album', icon: icon('folder'), ...quiet, pick: () => actions.album(list) },
           { label: 'Access', icon: icon('lock'), ...quiet, pick: () => actions.lock(list) },
+          { label: 'Archive', icon: icon('archive'), ...quiet, pick: () => actions.archive(list) },
           { label: 'Copy link', icon: icon('link'), ...quiet, pick: () => copyLinks(list) },
           { label: 'Download', icon: icon('download'), ...quiet, pick: () => download(list) },
         ],
@@ -586,6 +588,20 @@ function managePage(kind) {
     album: (f) => albumSheet([f].flat(), leave),
     lock: (f) => access([f].flat(), leave),
     download: (f) => download([f].flat()),
+    /** Out of the library and albums. Its own link keeps working. */
+    archive(list) {
+      for (const x of list) mark(x, { archived: Date.now() });
+      log('archive', `${list.length === 1 ? list[0].name : `${list.length} files`} went to the archive`);
+      leave();
+      // The one on screen goes away too, so the viewer moves on.
+      apply();
+      if (state.viewer?.isOpen) state.viewer.sync();
+      toast(list.length === 1 ? 'Archived' : `${list.length} files archived`, () => {
+        for (const x of list) mark(x, { archived: null });
+        apply();
+        if (state.viewer?.isOpen) state.viewer.sync(list[0].id);
+      });
+    },
     more: (f, v, b) =>
       openMenu(b, 'More', look.look, () => [
         {
@@ -593,6 +609,7 @@ function managePage(kind) {
           choices: [
             { label: 'Download', icon: icon('download'), closes: true, pick: () => download([f]) },
             { label: 'Copy link', icon: icon('link'), closes: true, pick: () => copyLinks([f]) },
+            { label: 'Archive', icon: icon('archive'), closes: true, pick: () => actions.archive([f]) },
             ...(v.canFloat || f.video
               ? [
                   {
@@ -855,11 +872,11 @@ function collectionsPage() {
     el(`<div class="manage"><main><header class="pagehead"><h1>Collections</h1><button class="pill glass" data-do="look" aria-label="Appearance">${icon('lightbulb')}</button></header>
     <section class="block"><h2>Albums</h2><div class="shelf">${albums.map((a) => `<a class="card" href="#/manage/album/${a.slug}"><div class="pic" style="--c:${a.cover.c}"><img src="${a.cover.small}" alt="">${a.locked ? icon('lock') : ''}</div><b></b><span>${a.files.length} files</span></a>`).join('')}</div></section>
     <section class="block"><h2>Sharing</h2><div class="list">${pages
-      .slice(0, 3)
+      .slice(0, 4)
       .map((p) => row(`#/manage/${p.id}`, p.icon, p.title, p.count?.()))
       .join('')}</div></section>
     <section class="block"><h2>Manage</h2><div class="list">${pages
-      .slice(3)
+      .slice(4)
       .map((p) => row(`#/manage/${p.id}`, p.icon, p.title, p.count?.()))
       .join('')}</div></section><div class="foot"></div></main></div>`);
   root.querySelectorAll('.card b').forEach((name, i) => {
@@ -913,6 +930,7 @@ function morePage(kind) {
       amount,
       copy,
       access,
+      saveLock: (lock) => lockSheet(lock, { sheet, files: there(), changed: draw }),
       linkTo,
       secret,
       pageLink,
@@ -1068,34 +1086,42 @@ function albumPage(a) {
     img.style.scale = scrollY < 0 ? 1 - scrollY / 420 : 1;
   };
 }
-function gatePage({ what, rules, pass }) {
+function gatePage({ what, rules: { rules, all }, pass }) {
   usePhoto('#4c5c93');
   document.documentElement.style.cssText += ';--hue:265;--tint:1';
-  const discord = rules.people.length > 0 || rules.server;
-  const ways = [rules.password && 'enter the password', discord && 'log in with Discord'].filter(Boolean);
-  const how = ways.length ? ways.join(rules.all ? ' and ' : ' or ') : 'open it on one of the owner’s own devices';
-  const root = el(
-    `<main class="gate">${icon('lock')}<h1>This ${what} is locked</h1><p>${how[0].toUpperCase()}${how.slice(1)}.</p>${rules.password ? '<form><input class="field" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required><button class="main">Open</button></form><p class="err" role="alert"></p>' : ''}${discord ? `<button class="second" type="button">${icon('log-in')}Log in with Discord</button>` : ''}</main>`,
-  );
-  const left = new Set([rules.password && 'password', discord && 'discord'].filter(Boolean));
-  const did = (way, control) => {
-    left.delete(way);
-    if (!rules.all || !left.size) return pass();
-    control.hidden = true;
-    toast('One more to go');
-  };
-  const form = root.querySelector('form');
-  if (form)
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      const f = form.querySelector('.field');
-      if (f.value !== 'wrong') return did('password', form);
-      root.querySelector('.err').textContent = 'That password is not right. Try again.';
-      f.select();
-    };
-  const login = root.querySelector('.second');
-  if (login) login.onclick = () => did('discord', login);
+  const has = (...kinds) => rules.some(({ kind }) => kinds.includes(kind));
+  const discord = has('people', 'server');
+  const ways = [has('password') && 'enter the password', discord && 'log in with Discord'].filter(Boolean);
+  const how = ways.length ? ways.join(all ? ' and ' : ' or ') : 'open it on one of the owner’s own devices';
+  const left = new Set([has('password') && 'password', discord && 'discord'].filter(Boolean));
+  const root = el('<main class="gate-page"></main>');
   page.replaceChildren(root);
+  let gate = null;
+  const did = (way) => {
+    left.delete(way);
+    if (!all || !left.size) return pass();
+    toast('One more to go');
+    draw();
+  };
+  function draw() {
+    gate?.destroy();
+    gate = mountGate(root, {
+      look: look.look,
+      title: `This ${what} is locked`,
+      text: `${how[0].toUpperCase()}${how.slice(1)}.`,
+      ...(left.has('password') && {
+        onPassword: async (password) => {
+          if (password === 'wrong') return 'That password is not right. Try again.';
+          did('password');
+          return true;
+        },
+      }),
+      ways: left.has('discord')
+        ? [{ label: 'Log in with Discord', icon: icon('log-in'), onClick: () => did('discord') }]
+        : [],
+    });
+  }
+  draw();
 }
 function albumsPage() {
   const root = el(
@@ -1154,9 +1180,9 @@ function route() {
   const shared = a === 'a' && b ? albums.find((x) => x.access === 'link' && x.secret === b) : null;
   const file =
     a === 'f' && b
-      ? live().find((f) => f.secret === b)
+      ? there().find((f) => f.secret === b)
       : a === 'open'
-        ? live().find((f) => f.id === decodeURIComponent(b) && !f.secret)
+        ? there().find((f) => f.id === decodeURIComponent(b) && !f.secret)
         : null;
   if (shared) albumPage(shared);
   else if (file) filePage(file);

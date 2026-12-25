@@ -161,6 +161,8 @@ export function apply() {
     // The iOS 27 slider: clear at one end, tinted at the other.
     set['--glass-fill'] = `${Math.round(18 + look.clarity * 0.74)}%`;
     set['--glass-blur'] = `${(3 + look.clarity * 0.2).toFixed(1)}px`;
+    // The blur behind the header has a veil of white or black, for its letters.
+    set['--flk-veil'] = (0.42 + look.clarity * 0.0035).toFixed(3);
     // How much of the accent is in it.
     set['--glass-tint'] = `${(3 + look.clarity * 0.11).toFixed(1)}%`;
   }

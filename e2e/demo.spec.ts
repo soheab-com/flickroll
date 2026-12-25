@@ -582,3 +582,45 @@ test('a sheet follows the glass slider and the accent', async ({ page }) => {
   await sheet.getByRole('button', { name: 'blue' }).tap();
   await expect.poll(glass).not.toBe(orange);
 });
+
+test('the bar follows the glass slider', async ({ page }) => {
+  await start(page, 'glass');
+  await page.goto(at('#/manage/settings'));
+  const tint = () => page.locator('.nav-host nav').evaluate((nav) => nav.style.getPropertyValue('--lg-nav-tint'));
+  await page.getByRole('button', { name: /Appearance/ }).tap();
+  for (const [value, wanted] of [
+    [0, 0.18],
+    [100, 0.92],
+  ] as const) {
+    await page.getByRole('dialog').getByLabel('Glass tint').fill(String(value));
+    await expect.poll(async () => Number(await tint())).toBeCloseTo(wanted);
+  }
+});
+
+test('where a browser bends copies, the pictures under the bar have one right on top of them', async ({ browser }) => {
+  // The navbar only knows from its name that this isn't Safari.
+  const context = await browser.newContext({ userAgent: 'Safari/605.1.15', hasTouch: true });
+  const page = await context.newPage();
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'userAgentData', { value: undefined }));
+  await start(page, 'glass');
+  await page.goto(at('#/manage'));
+  await expect(page.locator('.flk-tile').first()).toBeVisible();
+  await expect(page.locator('.lg-navbar__refraction-frame').first().locator('img').first()).toBeAttached();
+  for (const y of [170, 700, 760, 240]) {
+    const missing = await page.evaluate(async (y) => {
+      scrollTo(0, y);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const bar = document.querySelector('.nav-host nav')!.getBoundingClientRect();
+      const copies = [...document.querySelector('.lg-navbar__refraction-frame')!.children].map((copy) =>
+        copy.getBoundingClientRect(),
+      );
+      return [...document.querySelectorAll('.flk-grid .flk-tile')]
+        .map((tile) => tile.getBoundingClientRect())
+        .filter((box) => box.bottom > bar.top && box.top < bar.bottom && box.right > bar.left && box.left < bar.right)
+        .filter((box) => !copies.some(({ left, top }) => Math.abs(left - box.left) < 1 && Math.abs(top - box.top) < 1))
+        .length;
+    }, y);
+    expect(missing, `at ${y}`).toBe(0);
+  }
+  await context.close();
+});

@@ -16,6 +16,7 @@ import {
   setThemeColor,
   snapshot,
   tick,
+  watchUnder,
 } from '../src/index.js';
 import { mountGate } from '../src/locks/index.js';
 import { accessSheet, lockSheet, secret } from './access.js';
@@ -347,11 +348,21 @@ const bulk = [
   ['lock', 'lock', 'Access'],
   ['delete', 'trash-2', 'Delete'],
 ];
+/** The same slider as all other glass. */
+const barGlass = () => ({
+  transparency: Math.round(82 - look.clarity * 0.74),
+  background: 'var(--glass-face)',
+  glass: { blur: 3 + look.clarity * 0.2 },
+});
 function bottomBar(current, on) {
   const host = el('<div class="nav-host"></div>');
   let picked = 0,
     bar = null,
     act = () => {};
+  const under = watchUnder(
+    () => host.querySelector('nav'),
+    () => bar?.refreshRefraction({ keep: true }),
+  );
   const own = { 'trash-2': icons.bin, heart: icons.heart };
   const glyph = (n) =>
     own[n]
@@ -382,8 +393,11 @@ function bottomBar(current, on) {
           else if (b.dataset.k) on(b.dataset.k);
           else act(b.dataset.act, b);
         },
-        transparency: undefined,
-        glass: { style: look.clarity < 25 ? 'clear' : look.clarity > 70 ? 'tinted' : 'regular' },
+        ...barGlass(),
+        // Safari can't bend the live page, so the rim there bends copies of the pictures under it.
+        refractionArea: 'rim',
+        refractionSources: under.tiles,
+        refractionCopy: under.copy,
         colors: { selected: 'var(--accent)' },
         animations: { tap: true },
         contrast: false,
@@ -437,12 +451,17 @@ function bottomBar(current, on) {
   });
   draw();
   onLook(() => {
-    if (host.isConnected && host.dataset.drawn !== look.look + look.clarity) {
-      host.dataset.drawn = look.look + look.clarity;
+    if (!host.isConnected) return;
+    if (host.dataset.drawn !== look.look) {
+      host.dataset.drawn = look.look;
       draw();
+    } else if (bar) {
+      const { transparency, glass } = barGlass();
+      bar.setTransparency(transparency);
+      bar.setGlass(glass);
     }
   });
-  host.dataset.drawn = look.look + look.clarity;
+  host.dataset.drawn = look.look;
   return {
     host,
     pick(n, f) {
@@ -451,6 +470,7 @@ function bottomBar(current, on) {
       paint();
     },
     destroy() {
+      under.destroy();
       bar?.destroy();
       host.remove();
     },

@@ -1339,14 +1339,15 @@ function rimMap(width, height, corner, kind) {
   }
   return url;
 }
-function drawRimMap(width, height, corner, kind) {
+var drawRimMap = (width, height, corner, kind) => drawPixels(width, height, rimPixels(width, height, corner, kind));
+function drawPixels(width, height, pixels) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) return null;
   const image = context.createImageData(width, height);
-  image.data.set(rimPixels(width, height, corner, kind));
+  image.data.set(pixels);
   context.putImageData(image, 0, 0);
   return canvas.toDataURL();
 }
@@ -1399,7 +1400,22 @@ function refractionMode() {
   if (CSS.supports("filter", "url(#lg-navbar-test)")) return "copy";
   return void 0;
 }
-function mountRefraction(nav, mode, chosen, reducedQuality = false) {
+function ringPixels(width, height, corner) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  const radius = Math.max(4, Math.min(corner, width / 2, height / 2));
+  const { rim } = rimShape(radius, "fold");
+  for (let y = 0; y < height; y++) {
+    const ny = Math.max(0, Math.abs(y + 0.5 - height / 2) - (height / 2 - radius));
+    for (let x = 0; x < width; x++) {
+      const nx = Math.max(0, Math.abs(x + 0.5 - width / 2) - (width / 2 - radius));
+      const inward = (radius - Math.hypot(nx, ny)) / rim;
+      const shown = Math.min(1, Math.max(0, (0.75 - inward) / 0.4));
+      data[(y * width + x) * 4 + 3] = Math.round(255 * shown * shown * (3 - 2 * shown));
+    }
+  }
+  return data;
+}
+function mountRefraction(nav, mode, chosen, reducedQuality = false, { rimOnly = false, copyOf } = {}) {
   const sources = chosen ?? "[data-navbar-refract]";
   const assets = svgElement("svg", { "aria-hidden": "true", class: "lg-navbar__refraction-assets" });
   const layers = /* @__PURE__ */ new Map();
@@ -1440,6 +1456,7 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
       layer.copy = document.createElement("span");
       layer.copy.className = "lg-navbar__refraction-copy";
       layer.copy.setAttribute("aria-hidden", "true");
+      layer.copy.style.visibility = "hidden";
       const lens = document.createElement("span");
       lens.className = "lg-navbar__refraction-lens";
       const frame = document.createElement("span");
@@ -1481,9 +1498,22 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
     lensOf(layer.copy).style.filter = `url(#${filter.id})`;
   }
   const clones = /* @__PURE__ */ new Map();
-  function fillCopy(copy) {
+  function fillCopy(copy, keep = false) {
     const pairs = [];
+    const known = new Map(keep ? clones.get(copy)?.pairs : void 0);
     for (const source of sourceElements()) {
+      const kept = known.get(source);
+      if (kept) {
+        pairs.push([source, kept]);
+        known.delete(source);
+        continue;
+      }
+      if (copyOf) {
+        const made = copyOf(source);
+        made.inert = true;
+        pairs.push([source, made]);
+        continue;
+      }
       const clone = source.cloneNode(true);
       clone.removeAttribute("id");
       for (const element of clone.querySelectorAll("[id]")) element.removeAttribute("id");
@@ -1491,7 +1521,10 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
       if (!opaque(getComputedStyle(source).backgroundColor)) clone.style.backgroundColor = backgroundBehind(source);
       pairs.push([source, clone]);
     }
-    frameOf(copy).replaceChildren(...pairs.map(([, clone]) => clone));
+    if (keep) {
+      for (const clone of known.values()) clone.remove();
+      for (const [, clone] of pairs) if (clone.parentNode !== frameOf(copy)) frameOf(copy).append(clone);
+    } else frameOf(copy).replaceChildren(...pairs.map(([, clone]) => clone));
     clones.set(copy, { pairs, placed: "" });
   }
   const onScreen = (box) => box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
@@ -1501,11 +1534,11 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
     for (const [target, layer] of layers) {
       const copied = layer.copy && clones.get(layer.copy);
       if (!copied?.pairs.length) continue;
-      const box = target.getBoundingClientRect();
+      const box = (copyOf && layer.copy ? layer.copy : target).getBoundingClientRect();
       if (!onScreen(box)) continue;
       const places = copied.pairs.map(([source]) => {
         const rect = source.getBoundingClientRect();
-        const first = source.firstElementChild?.getBoundingClientRect();
+        const first = copyOf ? void 0 : source.firstElementChild?.getBoundingClientRect();
         return { rect, first, x: rect.left - box.left, y: rect.top - box.top };
       });
       const placed = places.map(
@@ -1527,7 +1560,7 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
         style.width = `${rect.width}px`;
         style.height = `${rect.height}px`;
         style.translate = `${x}px ${y}px`;
-        const got = clone.firstElementChild?.getBoundingClientRect();
+        const got = first && clone.firstElementChild?.getBoundingClientRect();
         if (!first || !got) return;
         const dx = first.left - got.left;
         const dy = first.top - got.top;
@@ -1573,6 +1606,12 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
     Object.assign(layer, { width, height, radius, clear, stretched: false });
     const { scale } = rimShape(radius, kind);
     if (layer.copy) {
+      const ring = rimOnly && drawPixels(width, height, ringPixels(width, height, radius));
+      if (ring) {
+        const mask = `url(${ring}) 0 0 / 100% 100% no-repeat`;
+        layer.copy.style.setProperty("-webkit-mask", mask);
+        layer.copy.style.setProperty("mask", mask);
+      }
       void buildCopyFilter(layer, map, width, height, scale * bending);
       return;
     }
@@ -1620,7 +1659,8 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
           reflectionProperty,
           `url(#${layer.mirror.id}) blur(10px) saturate(1.15) brightness(1.25)`
         );
-      target.style.setProperty(blurProperty, layer.copy ? "0px" : DIFFUSION);
+      if (layer.copy && rimOnly) target.style.removeProperty(blurProperty);
+      else target.style.setProperty(blurProperty, layer.copy ? "0px" : DIFFUSION);
     }
   }
   function hasOwnContent(element) {
@@ -1869,6 +1909,8 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
     layer.filter.after(layer.twin);
     const apply = () => pointLens(layer);
     apply();
+    align();
+    layer.copy.style.removeProperty("visibility");
     setTimeout(apply, 60);
     setTimeout(apply, 250);
   }
@@ -1908,8 +1950,9 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false) {
       schedule();
     },
     /** Copy the source elements again, after their content changed. */
-    refreshSources() {
-      for (const layer of layers.values()) if (layer.copy) fillCopy(layer.copy);
+    refreshSources(keep = false) {
+      for (const layer of layers.values()) if (layer.copy) fillCopy(layer.copy, keep);
+      if (keep) align();
       schedule();
     },
     setTransparency(value) {
@@ -2033,7 +2076,10 @@ function mountLiquidGlassNavbar(nav, options) {
   const reducedQuality = options.quality === "reduced" || options.quality !== "full" && isLowMemoryDevice();
   nav.classList.toggle("lg-navbar--reduced", reducedQuality);
   nav.classList.toggle("lg-navbar--own-blur", mode !== "backdrop");
-  const refraction = mode && (mode !== "copy" || options.refractionSources !== false) ? mountRefraction(nav, mode, options.refractionSources || void 0, reducedQuality) : void 0;
+  const refraction = mode && (mode !== "copy" || options.refractionSources !== false) ? mountRefraction(nav, mode, options.refractionSources || void 0, reducedQuality, {
+    rimOnly: options.refractionArea === "rim",
+    copyOf: options.refractionCopy
+  }) : void 0;
   const rims = createRims();
   const tint = createBackdropTint(nav, disposer, refraction);
   const badges = createBadges(() => motionOn("badges"));
@@ -4593,7 +4639,7 @@ function mountLiquidGlassNavbar(nav, options) {
     setEqualWidth,
     setBackground,
     setTransparency: tint.setTransparency,
-    refreshRefraction: () => refraction?.refreshSources(),
+    refreshRefraction: ({ keep = false } = {}) => refraction?.refreshSources(keep),
     setColors,
     refreshColors,
     setLens,

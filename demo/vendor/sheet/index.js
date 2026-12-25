@@ -148,6 +148,956 @@ function createBar(options, close) {
   return bar;
 }
 
+// src/layer.ts
+var stack = [];
+var layers = /* @__PURE__ */ new Map();
+function layerIn(container) {
+  let layer = layers.get(container);
+  if (!layer?.isConnected) {
+    layer = document.createElement("div");
+    layer.className = "lg-sheet-layer";
+    container.append(layer);
+    layers.set(container, layer);
+  }
+  return layer;
+}
+function dropEmptyLayers() {
+  for (const [container, layer] of layers) {
+    if (layer.childElementCount) continue;
+    layer.remove();
+    layers.delete(container);
+  }
+}
+var topSheet = () => stack.at(-1);
+var below = (sheet) => stack[stack.indexOf(sheet) - 1];
+function push(sheet) {
+  if (!stack.includes(sheet)) stack.push(sheet);
+  refresh();
+}
+function remove(sheet) {
+  const index = stack.indexOf(sheet);
+  if (index >= 0) stack.splice(index, 1);
+  sheet.element.inert = false;
+  if (!stack.length) paintPage(0, null);
+  refresh();
+  for (const other of stack) other.repaint();
+  dropEmptyLayers();
+}
+function refresh() {
+  const blocking = stack.filter((sheet) => sheet.blocking);
+  const top = blocking.at(-1);
+  for (const sheet of stack) {
+    const covered = top !== void 0 && stack.indexOf(sheet) < stack.indexOf(top);
+    sheet.element.inert = covered;
+    if (sheet === top) sheet.element.setAttribute("aria-modal", "true");
+    else sheet.element.removeAttribute("aria-modal");
+  }
+  setPageInert(top !== void 0, top?.scope ?? null);
+  if (top && stack.some((sheet) => sheet.blocking && lockWanted.has(sheet))) lockScroll();
+  else unlockScroll();
+}
+var inerted = /* @__PURE__ */ new Set();
+function setPageInert(on, scope) {
+  for (const element of inerted) element.inert = false;
+  inerted.clear();
+  if (!on) return;
+  const keep = new Set(layers.values());
+  for (const element of Array.from((scope ?? document.body).children)) {
+    if (keep.has(element) || [...keep].some((layer) => element.contains(layer))) continue;
+    if (element.inert || element instanceof HTMLScriptElement || element instanceof HTMLStyleElement) continue;
+    element.inert = true;
+    inerted.add(element);
+  }
+}
+var lockWanted = /* @__PURE__ */ new WeakSet();
+function wantsScrollLock(sheet, on) {
+  if (on) lockWanted.add(sheet);
+  else lockWanted.delete(sheet);
+}
+var lockedAt = -1;
+var saved = "";
+function lockScroll() {
+  if (lockedAt >= 0) return;
+  lockedAt = window.scrollY;
+  const body = document.body.style;
+  saved = body.cssText;
+  body.position = "fixed";
+  body.top = `-${lockedAt}px`;
+  body.left = "0";
+  body.right = "0";
+  body.overflow = "hidden";
+}
+function unlockScroll() {
+  if (lockedAt < 0) return;
+  const y = lockedAt;
+  lockedAt = -1;
+  document.body.style.cssText = saved;
+  window.scrollTo({ top: y, behavior: "instant" });
+}
+var painted = /* @__PURE__ */ new Map();
+var lastLift = 0;
+function resetPage() {
+  paintPage(0, null);
+}
+function paintPage(lift, options) {
+  if (lift === lastLift && (lift === 0 || options)) return;
+  lastLift = lift;
+  const root = document.documentElement;
+  if (lift <= 1e-3 || !options) {
+    for (const [element, style] of painted) element.style.cssText = style;
+    painted.clear();
+    moved = { scale: 1, y: 0 };
+    root.classList.remove("lg-sheet-stepped-back");
+    return;
+  }
+  const { scale = 0.065, offset = 12, radius = 12, dim = 0, tilt = 0 } = options;
+  if (!painted.size) {
+    for (const element of stepBackTargets(options)) {
+      painted.set(element, element.style.cssText);
+      const scrolled = lockedAt >= 0 ? lockedAt : window.scrollY;
+      const top = element.getBoundingClientRect().top + scrolled;
+      element.style.transformOrigin = getComputedStyle(element).position === "fixed" ? "50% 50%" : `50% ${scrolled + window.innerHeight / 2 - top}px`;
+      element.style.willChange = "transform";
+      if (radius) {
+        element.style.borderRadius = `${radius}px`;
+        element.style.overflow = "clip";
+      }
+    }
+    root.classList.add("lg-sheet-stepped-back");
+  }
+  moved = { scale: 1 - lift * scale, y: lift * offset };
+  const lean = tilt ? `perspective(${Math.round(window.innerHeight * 1.4)}px) ` : "";
+  const transform = `${lean}translate3d(0, ${lift * offset}px, 0) scale(${1 - lift * scale})${tilt ? ` rotateX(${lift * tilt}deg)` : ""}`;
+  for (const element of painted.keys()) {
+    element.style.transform = transform;
+    if (dim) element.style.filter = `brightness(${1 - lift * dim})`;
+  }
+}
+var pageMove = () => moved;
+var moved = { scale: 1, y: 0 };
+function stepBackTargets(options) {
+  const { targets } = options;
+  if (typeof targets === "function") return [...targets()];
+  if (typeof targets === "string") return Array.from(document.querySelectorAll(targets));
+  const marked = Array.from(document.querySelectorAll("[data-sheet-page]"));
+  if (marked.length) return marked;
+  const keep = new Set(layers.values());
+  return Array.from(document.body.children).filter(
+    (element) => !keep.has(element) && !(element instanceof HTMLScriptElement || element instanceof HTMLStyleElement) && getComputedStyle(element).position !== "fixed"
+  );
+}
+
+// src/refraction.ts
+var svgNamespace = "http://www.w3.org/2000/svg";
+var filterSequence = 0;
+function svgElement(name, attributes) {
+  const element = document.createElementNS(svgNamespace, name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
+  return element;
+}
+var GLASS_INDEX = 1.5;
+var RIM_HEIGHT = 1;
+var SLAB = 0.5;
+var PROFILE_STEPS = 128;
+var squircle = (x) => (1 - (1 - x) ** 4) ** 0.25;
+function rimProfile() {
+  const table = new Float64Array(PROFILE_STEPS + 1);
+  const step = 1 / PROFILE_STEPS;
+  for (let i = 0; i <= PROFILE_STEPS; i++) {
+    const x = Math.min(1, Math.max(step / 4, i * step));
+    const a = Math.max(0, x - step / 4);
+    const b = Math.min(1, x + step / 4);
+    const slope = (squircle(b) - squircle(a)) / (b - a) * RIM_HEIGHT;
+    const incidence = Math.atan(slope);
+    const refracted = Math.asin(Math.sin(incidence) / GLASS_INDEX);
+    table[i] = Math.tan(incidence - refracted) * (squircle(x) * RIM_HEIGHT + SLAB);
+  }
+  table[PROFILE_STEPS] = 0;
+  return table;
+}
+var profile;
+function rimBend(x) {
+  profile ??= rimProfile();
+  const at = Math.min(1, Math.max(0, x)) * PROFILE_STEPS;
+  const i = Math.min(PROFILE_STEPS - 1, Math.floor(at));
+  return profile[i] + (profile[i + 1] - profile[i]) * (at - i);
+}
+function rimShape(radius, kind) {
+  if (kind === "clear") {
+    const rim2 = Math.max(6, Math.min(48, radius * 0.95));
+    return { rim: rim2, scale: Math.ceil(rim2 * 1.05), kind };
+  }
+  if (kind === "edge") return { rim: Math.max(6, radius * 0.95), scale: Math.round(radius * 3), kind };
+  if (kind === "fold") return { rim: Math.max(6, radius * 0.7), scale: Math.round(radius * 3), kind };
+  const rim = Math.max(6, radius * 0.8);
+  return { rim, scale: Math.ceil(2 * rim * rimBend(0)) + 1, kind };
+}
+function rimPixels(width, height, corner, kind) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  const radius = Math.max(4, Math.min(corner, width / 2, height / 2));
+  const { rim, scale } = rimShape(radius, kind);
+  const half = (offset, flat) => Math.sign(offset) * Math.max(0, Math.abs(offset) - flat);
+  const flatX = width / 2 - radius;
+  const flatY = height / 2 - radius;
+  const middleStart = Math.max(0, Math.ceil(radius - 0.5));
+  const put = (x, y, r, g) => {
+    const index = (y * width + x) * 4;
+    data[index] = r;
+    data[index + 1] = g;
+    data[index + 2] = 128;
+    data[index + 3] = 255;
+  };
+  for (let y = 0; y < Math.ceil(height / 2); y++) {
+    const dy = y + 0.5 - height / 2;
+    const ny = half(dy, flatY);
+    const mirrorY = height - 1 - y;
+    for (let x = 0; x < Math.ceil(width / 2); x++) {
+      if (x > middleStart) {
+        const from = (y * width + middleStart) * 4;
+        const fromMirror = (mirrorY * width + middleStart) * 4;
+        put(x, y, data[from], data[from + 1]);
+        put(width - 1 - x, y, data[from], data[from + 1]);
+        put(x, mirrorY, data[fromMirror], data[fromMirror + 1]);
+        put(width - 1 - x, mirrorY, data[fromMirror], data[fromMirror + 1]);
+        continue;
+      }
+      const dx = x + 0.5 - width / 2;
+      const nx = half(dx, flatX);
+      const length = Math.hypot(nx, ny);
+      let outward;
+      if (kind === "clear") {
+        const depth = Math.min(rim, Math.max(0, radius - length));
+        outward = depth - rim * (depth / rim) ** 4;
+      } else if (kind === "fold" || kind === "edge") {
+        const edge = Math.min(1, Math.max(0, (length - radius + rim) / rim));
+        outward = -(1 - Math.sqrt(1 - edge * edge)) * scale / 2;
+      } else {
+        outward = -rimBend((radius - length) / rim) * rim;
+      }
+      const unit = outward * 255 / scale / (length || 1);
+      const px = nx * unit;
+      const py = ny * unit;
+      const clamp2 = (value) => Math.min(255, Math.max(0, value));
+      put(x, y, clamp2(128 + px), clamp2(128 + py));
+      put(width - 1 - x, y, clamp2(128 - px), clamp2(128 + py));
+      put(x, mirrorY, clamp2(128 + px), clamp2(128 - py));
+      put(width - 1 - x, mirrorY, clamp2(128 - px), clamp2(128 - py));
+    }
+  }
+  return data;
+}
+var rimMaps = /* @__PURE__ */ new Map();
+var RIM_MAP_CACHE_SIZE = 24;
+function rimMap(width, height, corner, kind) {
+  const key = `${width}x${height}r${corner}${kind}`;
+  const cached = rimMaps.get(key);
+  if (cached) {
+    rimMaps.delete(key);
+    rimMaps.set(key, cached);
+    return cached;
+  }
+  const url = drawRimMap(width, height, corner, kind);
+  if (url) {
+    rimMaps.set(key, url);
+    if (rimMaps.size > RIM_MAP_CACHE_SIZE) rimMaps.delete(rimMaps.keys().next().value);
+  }
+  return url;
+}
+var drawRimMap = (width, height, corner, kind) => drawPixels(width, height, rimPixels(width, height, corner, kind));
+function drawPixels(width, height, pixels) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const image = context.createImageData(width, height);
+  image.data.set(pixels);
+  context.putImageData(image, 0, 0);
+  return canvas.toDataURL();
+}
+function dispersed(scale, clear) {
+  const bend = (amount, result) => svgElement("feDisplacementMap", {
+    in: "SourceGraphic",
+    in2: "rim",
+    xChannelSelector: "R",
+    yChannelSelector: "G",
+    scale: amount,
+    result
+  });
+  if (clear) return [bend(scale, "bent")];
+  const only = (channel, from, result) => svgElement("feColorMatrix", {
+    in: from,
+    type: "matrix",
+    result,
+    values: [0, 1, 2].map((row) => [0, 1, 2, 3, 4].map((column) => row === channel && column === row ? 1 : 0).join(" ")).concat("0 0 0 1 0").join(" ")
+  });
+  return [
+    bend(scale * (1 - DISPERSION), "red"),
+    only(0, "red", "r"),
+    bend(scale, "green"),
+    only(1, "green", "g"),
+    bend(scale * (1 + DISPERSION), "blue"),
+    only(2, "blue", "b"),
+    svgElement("feBlend", { in: "r", in2: "g", mode: "screen", result: "rg" }),
+    svgElement("feBlend", { in: "rg", in2: "b", mode: "screen" })
+  ];
+}
+var DISPERSION = 0.06;
+function fillBend(filter, map, width, height, scale) {
+  const short = Math.min(width, height);
+  const kx = short / width;
+  const ky = short / height;
+  for (const [name, value] of Object.entries({ x: 0, y: 0, width: 1, height: 1 }))
+    filter.setAttribute(name, String(value));
+  filter.replaceChildren(
+    svgElement("feImage", { href: map, x: 0, y: 0, width: 1, height: 1, preserveAspectRatio: "none", result: "raw" }),
+    svgElement("feColorMatrix", {
+      in: "raw",
+      type: "matrix",
+      result: "rim",
+      values: `${kx} 0 0 0 ${(1 - kx) / 2} 0 ${ky} 0 0 ${(1 - ky) / 2} 0 0 1 0 0 0 0 0 1 0`
+    }),
+    svgElement("feDisplacementMap", {
+      in: "SourceGraphic",
+      in2: "rim",
+      xChannelSelector: "R",
+      yChannelSelector: "G",
+      scale: scale / short
+    })
+  );
+}
+var filterProperty = "--lg-sheet-refraction-filter";
+var blurProperty = "--lg-sheet-blur";
+function rendersBackdropSvgFilters() {
+  const data = navigator.userAgentData;
+  if (data?.brands?.some(({ brand }) => brand === "Chromium")) return true;
+  return /Chrome\//.test(navigator.userAgent);
+}
+function refractionMode() {
+  if (CSS.supports("backdrop-filter", "url(#lg-sheet-test)") && rendersBackdropSvgFilters()) return "backdrop";
+  if (CSS.supports("filter", "url(#lg-sheet-test)")) return "copy";
+  return void 0;
+}
+function mountRefraction(nav, mode, chosen) {
+  const sources = chosen ?? "[data-sheet-refract]";
+  const assets = svgElement("svg", { "aria-hidden": "true", class: "lg-sheet__refraction-assets" });
+  const layers2 = /* @__PURE__ */ new Map();
+  const reduced = matchMedia("(prefers-reduced-transparency: reduce)");
+  const listeners = new AbortController();
+  let transparency;
+  let pending = 0;
+  function createLayer(target) {
+    const id = `lg-sheet-refraction-${++filterSequence}`;
+    const units = mode === "copy" ? "objectBoundingBox" : "userSpaceOnUse";
+    const filter = svgElement("filter", {
+      id,
+      filterUnits: units,
+      primitiveUnits: units,
+      "color-interpolation-filters": "sRGB"
+    });
+    assets.append(filter);
+    observer.observe(target);
+    const layer = { filter, version: 0, width: 0, height: 0, radius: 0, clear: false };
+    if (mode === "copy") {
+      layer.copy = document.createElement("span");
+      layer.copy.className = "lg-sheet__refraction-copy";
+      layer.copy.setAttribute("aria-hidden", "true");
+      const lens = document.createElement("span");
+      lens.className = "lg-sheet__refraction-lens";
+      const frame = document.createElement("span");
+      frame.className = "lg-sheet__refraction-frame";
+      lens.append(frame);
+      layer.copy.append(lens);
+      target.prepend(layer.copy);
+      fillCopy(layer.copy);
+    }
+    return layer;
+  }
+  const opaque = (color) => Boolean(color) && color !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(color);
+  function backgroundBehind(element) {
+    for (let node = element; node; node = node.parentElement) {
+      const color = getComputedStyle(node).backgroundColor;
+      if (opaque(color)) return color;
+    }
+    return "canvas";
+  }
+  function pinnedToViewport(element) {
+    for (let node = element; node; node = node.parentElement) {
+      const position = getComputedStyle(node).position;
+      if (position === "fixed") return true;
+      if (position === "sticky") return false;
+    }
+    return false;
+  }
+  function sourceElements() {
+    const found = typeof sources === "string" ? document.querySelectorAll(sources) : sources();
+    return [...found].filter(
+      (element) => !nav.contains(element) && (chosen !== void 0 || element.getAttribute("data-sheet-refract") === "scroll" || pinnedToViewport(element))
+    );
+  }
+  const lensOf = (copy) => copy.firstElementChild;
+  const frameOf = (copy) => lensOf(copy).firstElementChild;
+  function pointLens(layer) {
+    if (!layer.copy || !layer.version) return;
+    const filter = layer.flipped && layer.twin ? layer.twin : layer.filter;
+    lensOf(layer.copy).style.filter = `url(#${filter.id})`;
+  }
+  const clones = /* @__PURE__ */ new Map();
+  function fillCopy(copy) {
+    const pairs = [];
+    for (const source of sourceElements()) {
+      const clone = source.cloneNode(true);
+      clone.removeAttribute("id");
+      for (const element of clone.querySelectorAll("[id]")) element.removeAttribute("id");
+      clone.inert = true;
+      if (!opaque(getComputedStyle(source).backgroundColor)) clone.style.backgroundColor = backgroundBehind(source);
+      pairs.push([source, clone]);
+    }
+    frameOf(copy).replaceChildren(...pairs.map(([, clone]) => clone));
+    clones.set(copy, pairs);
+  }
+  function align() {
+    aligning = 0;
+    for (const [target, layer] of layers2) {
+      if (!layer.copy) continue;
+      const box = target.getBoundingClientRect();
+      layer.flipped = !layer.flipped;
+      pointLens(layer);
+      for (const [source, clone] of clones.get(layer.copy) ?? []) {
+        const rect = source.getBoundingClientRect();
+        const style = clone.style;
+        style.setProperty("position", "absolute", "important");
+        style.setProperty("inset", "auto", "important");
+        style.setProperty("margin", "0", "important");
+        style.setProperty("box-sizing", "border-box", "important");
+        style.left = "0";
+        style.top = "0";
+        style.width = `${rect.width}px`;
+        style.height = `${rect.height}px`;
+        let x = rect.left - box.left;
+        let y = rect.top - box.top;
+        style.translate = `${x}px ${y}px`;
+        const first = source.firstElementChild;
+        const copied = clone.firstElementChild;
+        if (first && copied) {
+          const want = first.getBoundingClientRect();
+          const got = copied.getBoundingClientRect();
+          x += want.left - got.left;
+          y += want.top - got.top;
+          if (x !== rect.left - box.left || y !== rect.top - box.top) style.translate = `${x}px ${y}px`;
+        }
+      }
+    }
+  }
+  let aligning = 0;
+  function scheduleAlign() {
+    if (!aligning) aligning = requestAnimationFrame(align);
+  }
+  function paint() {
+    pending = 0;
+    const active = transparency === void 0 ? !reduced.matches : transparency > 0;
+    const clear = transparency === 100;
+    for (const [target, layer] of layers2) {
+      if (!active || layer.copy && !clones.get(layer.copy)?.length) {
+        target.style.removeProperty(filterProperty);
+        target.style.removeProperty(blurProperty);
+        if (layer.copy) lensOf(layer.copy).style.removeProperty("filter");
+        continue;
+      }
+      const rect = target.getBoundingClientRect();
+      const width = Math.round(rect.width);
+      const height = Math.round(rect.height);
+      if (width < 8 || height < 8) continue;
+      const radius = Math.round(
+        Math.min(parseFloat(getComputedStyle(target).borderTopLeftRadius) || Infinity, width / 2, height / 2)
+      );
+      if (width !== layer.width || height !== layer.height || radius !== layer.radius || clear !== layer.clear) {
+        const kind = clear ? "clear" : layer.copy ? "fold" : "lens";
+        const map = rimMap(width, height, radius, kind);
+        if (!map) continue;
+        layer.width = width;
+        layer.height = height;
+        layer.radius = radius;
+        layer.clear = clear;
+        const scale = rimShape(radius, kind).scale;
+        if (layer.copy) void buildCopyFilter(layer, map, width, height, scale);
+        else {
+          const pad = Math.ceil(radius * 1.7);
+          for (const [name, value] of Object.entries({
+            x: -pad,
+            y: -pad,
+            width: width + 2 * pad,
+            height: height + 2 * pad
+          })) {
+            layer.filter.setAttribute(name, String(value));
+          }
+          layer.filter.replaceChildren(
+            svgElement("feImage", { href: map, x: 0, y: 0, width, height, preserveAspectRatio: "none", result: "rim" }),
+            ...dispersed(scale, clear)
+          );
+        }
+      }
+      if (!layer.copy) target.style.setProperty(filterProperty, `url(#${layer.filter.id})`);
+      else pointLens(layer);
+      target.style.setProperty(blurProperty, "0px");
+    }
+  }
+  function hasOwnContent(element) {
+    if (element instanceof HTMLImageElement || element instanceof HTMLVideoElement || element instanceof HTMLCanvasElement || element instanceof SVGSVGElement || element instanceof HTMLIFrameElement)
+      return true;
+    for (const node of element.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return true;
+    }
+    return getComputedStyle(element).backgroundImage !== "none";
+  }
+  const imageColors = /* @__PURE__ */ new Map();
+  function imageColor(url) {
+    const known = imageColors.get(url);
+    if (known === void 0) {
+      const image = new Image();
+      if (new URL(url, location.href).origin !== location.origin) image.crossOrigin = "anonymous";
+      image.src = url;
+      imageColors.set(
+        url,
+        image.decode().then(() => {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 8;
+          const context = canvas.getContext("2d", { willReadFrequently: true });
+          if (!context) throw new Error("no canvas");
+          context.drawImage(image, 0, 0, 8, 8);
+          const data = context.getImageData(0, 0, 8, 8).data;
+          let r = 0, g = 0, b = 0, weight = 0;
+          for (let k = 0; k < data.length; k += 4) {
+            const a = data[k + 3] / 255;
+            r += data[k] * a;
+            g += data[k + 1] * a;
+            b += data[k + 2] * a;
+            weight += a;
+          }
+          imageColors.set(url, weight ? [r / weight, g / weight, b / weight] : null);
+          scheduleCheck();
+        }).catch(() => {
+          imageColors.set(url, null);
+        })
+      );
+      return void 0;
+    }
+    return known instanceof Promise ? void 0 : known;
+  }
+  function imageOf(element) {
+    if (element instanceof HTMLImageElement) return element.currentSrc || element.src || void 0;
+    const match = /url\(["']?([^"')]+)["']?\)/.exec(getComputedStyle(element).backgroundImage);
+    return match?.[1];
+  }
+  function behind(target) {
+    const box = target.getBoundingClientRect();
+    if (!box.width || !box.height) return { busy: false };
+    let busy = false;
+    let r = 0, g = 0, b = 0, hits = 0;
+    for (const fy of [0.2, 0.5, 0.8]) {
+      for (let i = 0; i < 7; i++) {
+        const x = box.left + box.width * (i + 0.5) / 7;
+        const y = box.top + box.height * fy;
+        for (const element of document.elementsFromPoint(x, y)) {
+          if (nav.contains(element) || element === document.documentElement || element === document.body) continue;
+          if (!hasOwnContent(element)) continue;
+          busy = true;
+          const url = imageOf(element);
+          const color = url ? imageColor(url) : void 0;
+          if (color) {
+            r += color[0];
+            g += color[1];
+            b += color[2];
+            hits++;
+          }
+          break;
+        }
+      }
+    }
+    return hits >= 5 ? { busy, color: [r / hits, g / hits, b / hits] } : { busy };
+  }
+  const mix = (color, toward, amount) => color.map((c) => Math.round(c + (toward - c) * amount)).join(" ");
+  let checking = 0;
+  function checkBehind() {
+    checking = 0;
+    for (const target of layers2.keys()) {
+      const { busy, color } = behind(target);
+      target.classList.toggle("lg-sheet__glass--busy", busy);
+      if (color) {
+        target.style.setProperty("--lg-sheet-rim", `rgb(${mix(color, 255, 0.45)} / .8)`);
+        target.style.setProperty("--lg-sheet-highlight", `rgb(${mix(color, 255, 0.7)} / .95)`);
+        target.style.setProperty("--lg-sheet-shadow", `rgb(${mix(color, 0, 0.35)} / .38)`);
+      } else {
+        for (const name of ["--lg-sheet-rim", "--lg-sheet-highlight", "--lg-sheet-shadow"])
+          target.style.removeProperty(name);
+      }
+    }
+  }
+  function scheduleCheck() {
+    if (!checking) checking = requestAnimationFrame(checkBehind);
+  }
+  let stale = false;
+  function schedule() {
+    if (document.hidden) {
+      stale = true;
+      return;
+    }
+    if (!pending) pending = requestAnimationFrame(paint);
+    scheduleAlign();
+    scheduleCheck();
+  }
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) {
+        cancelAnimationFrame(pending);
+        cancelAnimationFrame(aligning);
+        cancelAnimationFrame(checking);
+        if (pending || aligning || checking) stale = true;
+        pending = aligning = checking = 0;
+      } else if (stale) {
+        stale = false;
+        schedule();
+      }
+    },
+    { signal: listeners.signal }
+  );
+  async function buildCopyFilter(layer, map, width, height, scale) {
+    const image = new Image();
+    image.src = map;
+    try {
+      await image.decode();
+    } catch {
+      return;
+    }
+    if (layer.width !== width || layer.height !== height || !layer.copy) return;
+    fillBend(layer.filter, map, width, height, scale);
+    layer.filter.id = `${layer.filter.id.replace(/-v\d+$/, "")}-v${++layer.version}`;
+    layer.twin?.remove();
+    layer.twin = layer.filter.cloneNode(true);
+    layer.twin.id = `${layer.filter.id}-b`;
+    layer.filter.after(layer.twin);
+    const apply = () => pointLens(layer);
+    apply();
+    setTimeout(apply, 60);
+    setTimeout(apply, 250);
+  }
+  const observer = new ResizeObserver(schedule);
+  reduced.addEventListener("change", schedule, { signal: listeners.signal });
+  addEventListener("scroll", scheduleCheck, { capture: true, passive: true, signal: listeners.signal });
+  if (mode === "copy") {
+    addEventListener("scroll", align, { capture: true, passive: true, signal: listeners.signal });
+    observer.observe(document.documentElement);
+    addEventListener("resize", scheduleAlign, { passive: true, signal: listeners.signal });
+  }
+  nav.after(assets);
+  function removeLayer(target, layer) {
+    observer.unobserve(target);
+    layer.filter.remove();
+    layer.twin?.remove();
+    target.style.removeProperty(filterProperty);
+    target.style.removeProperty(blurProperty);
+    target.classList.remove("lg-sheet__glass--busy");
+    for (const name of ["--lg-sheet-rim", "--lg-sheet-highlight", "--lg-sheet-shadow"])
+      target.style.removeProperty(name);
+    if (layer.copy) {
+      clones.delete(layer.copy);
+      layer.copy.remove();
+    }
+    layers2.delete(target);
+  }
+  return {
+    sync(targets) {
+      for (const [target, layer] of layers2) {
+        if (!targets.includes(target)) removeLayer(target, layer);
+      }
+      for (const target of targets) {
+        if (!layers2.has(target)) layers2.set(target, createLayer(target));
+      }
+      schedule();
+    },
+    /** Copy the source elements again, after their content changed. */
+    refreshSources() {
+      for (const layer of layers2.values()) if (layer.copy) fillCopy(layer.copy);
+      schedule();
+    },
+    setTransparency(value) {
+      transparency = value;
+      schedule();
+    },
+    destroy() {
+      listeners.abort();
+      observer.disconnect();
+      cancelAnimationFrame(pending);
+      cancelAnimationFrame(aligning);
+      cancelAnimationFrame(checking);
+      for (const [target, layer] of layers2) removeLayer(target, layer);
+      assets.remove();
+    }
+  };
+}
+
+// src/bend.ts
+var STRIP = 132;
+var MOST2 = 1600;
+var PAUSE = 300;
+var BUDGET = 4;
+var SHARE = 0.3;
+var sequence = 0;
+function edgePixels(width, height, corner, fade) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  const whole = fade ? height * 2 : height;
+  const radius = Math.max(4, Math.min(corner, width / 2, whole / 2));
+  const { rim } = rimShape(radius, "edge");
+  const smooth = (at) => {
+    const t = Math.min(1, Math.max(0, at));
+    return t * t * (3 - 2 * t);
+  };
+  for (let y = 0; y < height; y++) {
+    const ny = Math.max(0, Math.abs(y + 0.5 - whole / 2) - (whole / 2 - radius));
+    const down = fade ? smooth((height - y - 0.5) / (height * 0.6)) : 1;
+    for (let x = 0; x < width; x++) {
+      const nx = Math.max(0, Math.abs(x + 0.5 - width / 2) - (width / 2 - radius));
+      const inward = (radius - Math.hypot(nx, ny)) / rim;
+      data[(y * width + x) * 4 + 3] = Math.round(255 * down * smooth((0.85 - inward) / 0.55));
+    }
+  }
+  return data;
+}
+function* paintBehind(canvas, again) {
+  const context = canvas.getContext("2d");
+  if (!context) return false;
+  const pen = context;
+  const sharp = Math.min(2, devicePixelRatio || 1);
+  canvas.width = Math.round(innerWidth * sharp);
+  canvas.height = Math.round(innerHeight * sharp);
+  canvas.style.width = `${innerWidth}px`;
+  canvas.style.height = `${innerHeight}px`;
+  pen.scale(sharp, sharp);
+  const root = getComputedStyle(document.documentElement);
+  pen.fillStyle = root.colorScheme.includes("dark") && (!root.colorScheme.includes("light") || matchMedia("(prefers-color-scheme: dark)").matches) ? "#121212" : "#fff";
+  pen.fillRect(0, 0, innerWidth, innerHeight);
+  let looked = 0;
+  const shape = (box, style) => {
+    const given = Number.parseFloat(style.borderTopLeftRadius) || 0;
+    const radius = style.borderTopLeftRadius.includes("%") ? Math.min(box.width, box.height) * given / 100 : given;
+    pen.beginPath();
+    pen.roundRect(box.left, box.top, box.width, box.height, Math.min(radius, box.width / 2, box.height / 2));
+  };
+  function* paint(element, alpha) {
+    if (++looked > MOST2 || element.classList.contains("lg-sheet-layer")) return;
+    const style = getComputedStyle(element);
+    const own = alpha * Number(style.opacity);
+    if (style.display === "none" || !own) return;
+    const box = element.getBoundingClientRect();
+    const near = box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight;
+    const clips = style.overflow !== "visible";
+    if (!near && clips) return;
+    if (near && style.visibility !== "hidden") {
+      pen.globalAlpha = own;
+      const { backgroundColor, backgroundImage } = style;
+      if (backgroundColor !== "rgba(0, 0, 0, 0)" && backgroundColor !== "transparent") {
+        pen.fillStyle = backgroundColor;
+        shape(box, style);
+        pen.fill();
+      }
+      const url = backgroundImage.match(/url\("(.+?)"\)/)?.[1];
+      const draw = (source, width, height, fit, position) => {
+        if (!width || !height) return;
+        const part = cut(width, height, box, fit, position);
+        pen.save();
+        shape(box, style);
+        pen.clip();
+        pen.drawImage(source, part.x, part.y, part.w, part.h, box.left, box.top, box.width, box.height);
+        pen.restore();
+      };
+      const back = url ? picture(url, again) : null;
+      if (back) draw(back, back.naturalWidth, back.naturalHeight, style.backgroundSize, style.backgroundPosition);
+      if (element instanceof HTMLImageElement) {
+        if (element.complete)
+          draw(element, element.naturalWidth, element.naturalHeight, style.objectFit, style.objectPosition);
+      } else if (element instanceof HTMLVideoElement) {
+        if (element.readyState > 1)
+          draw(element, element.videoWidth, element.videoHeight, style.objectFit, style.objectPosition);
+      } else if (element instanceof HTMLCanvasElement)
+        draw(element, element.width, element.height, style.objectFit, style.objectPosition);
+    }
+    if (element instanceof SVGElement) return;
+    if (clips) {
+      pen.save();
+      shape(box, style);
+      pen.clip();
+    }
+    yield;
+    for (const child of inOrder(element)) yield* paint(child, own);
+    if (clips) pen.restore();
+  }
+  try {
+    yield* paint(document.documentElement, 1);
+  } catch {
+    return false;
+  }
+  return true;
+}
+function mountBend(sheet, whole) {
+  const span = (name) => Object.assign(document.createElement("span"), { className: name });
+  const box = span("lg-sheet__bend");
+  box.setAttribute("aria-hidden", "true");
+  const lens = span("lg-sheet__refraction-lens");
+  const frame = span("lg-sheet__refraction-frame");
+  let canvas = document.createElement("canvas");
+  const shade = span("lg-sheet__bend-shade");
+  frame.append(canvas, shade);
+  lens.append(frame);
+  box.append(lens, span("lg-sheet__bend-tint"));
+  const assets = svgElement("svg", { "aria-hidden": "true", class: "lg-sheet__refraction-assets" });
+  box.append(assets);
+  box.style.visibility = "hidden";
+  box.style.opacity = "0";
+  sheet.prepend(box);
+  const id = `lg-sheet-bend-${++sequence}`;
+  let size = "";
+  let version = 0;
+  let ready = false;
+  let drawn = false;
+  let flipped = false;
+  let gone = false;
+  let paintedAt = -Infinity;
+  let stale = false;
+  let timer;
+  let frameId = 0;
+  let last = { dim: 0, color: "#000" };
+  let placed = "";
+  let then = pageMove();
+  async function shape() {
+    const all = whole();
+    const width = sheet.offsetWidth;
+    const height = all ? sheet.offsetHeight : Math.min(sheet.offsetHeight, STRIP);
+    if (width < 8 || height < 8) return;
+    const radius = Math.round(Number.parseFloat(getComputedStyle(sheet).borderTopLeftRadius) || 0);
+    const next = `${width} ${height} ${radius} ${all}`;
+    if (next === size) return;
+    size = next;
+    const corner = Math.max(4, radius);
+    const map = drawPixels(
+      width,
+      height,
+      rimPixels(width, all ? height : height * 2, corner, "edge").subarray(0, width * height * 4)
+    );
+    const mask = drawPixels(width, height, edgePixels(width, height, corner, !all));
+    if (!map || !mask) return;
+    const image = new Image();
+    image.src = map;
+    await image.decode().catch(() => {
+    });
+    if (gone || size !== next) return;
+    version++;
+    const filters = ["a", "b"].map((side) => {
+      const filter = svgElement("filter", {
+        id: `${id}-${version}${side}`,
+        filterUnits: "objectBoundingBox",
+        primitiveUnits: "objectBoundingBox",
+        "color-interpolation-filters": "sRGB"
+      });
+      fillBend(filter, map, width, height, rimShape(corner, "edge").scale);
+      return filter;
+    });
+    assets.replaceChildren(...filters);
+    box.style.height = `${height}px`;
+    for (const name of ["-webkit-mask", "mask"]) box.style.setProperty(name, `url(${mask}) 0 0 / 100% 100% no-repeat`);
+    ready = true;
+    show();
+    for (const wait of [60, 250]) setTimeout(show, wait);
+  }
+  function show() {
+    if (gone) return;
+    placed = "";
+    place(last.dim, last.color);
+    box.style.visibility = ready && drawn ? "" : "hidden";
+    box.style.opacity = ready && drawn ? "1" : "0";
+  }
+  function place(dim, color) {
+    last = { dim, color };
+    if (!ready || !drawn) return;
+    const { left, top } = sheet.getBoundingClientRect();
+    const now = pageMove();
+    const scale = now.scale / then.scale;
+    const [cx, cy] = [innerWidth / 2, innerHeight / 2];
+    const x = cx - cx * scale - left;
+    const y = cy + now.y - (cy + then.y) * scale - top;
+    const next = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${scale.toFixed(4)})`;
+    const state = `${next} ${dim.toFixed(3)} ${color}`;
+    if (state === placed) return;
+    placed = state;
+    canvas.style.transform = next;
+    shade.style.background = color;
+    shade.style.opacity = String(dim);
+    flipped = !flipped;
+    lens.style.filter = `url(#${id}-${version}${flipped ? "b" : "a"})`;
+  }
+  function draw() {
+    timer = void 0;
+    if (gone || !sheet.isConnected) return;
+    stale = false;
+    let from = pageMove();
+    let next;
+    let painting = null;
+    void shape();
+    let before = performance.now();
+    const go = () => {
+      const start = performance.now();
+      const budget = Math.min(40, Math.max(BUDGET, (start - before) * SHARE));
+      before = start;
+      const now = pageMove();
+      if (now.scale !== from.scale || now.y !== from.y) {
+        from = now;
+        painting = null;
+        frameId = requestAnimationFrame(go);
+        return;
+      }
+      if (!painting) {
+        next = document.createElement("canvas");
+        painting = paintBehind(next, refresh2);
+      }
+      while (performance.now() - start < budget) {
+        const { done, value } = painting.next();
+        if (!done) continue;
+        frameId = 0;
+        paintedAt = performance.now();
+        drawn = value;
+        then = from;
+        canvas.replaceWith(next);
+        canvas = next;
+        show();
+        if (stale) refresh2();
+        return;
+      }
+      frameId = requestAnimationFrame(go);
+    };
+    frameId = requestAnimationFrame(go);
+  }
+  function refresh2() {
+    if (timer !== void 0 || gone) return;
+    if (frameId) {
+      stale = true;
+      return;
+    }
+    const wait = paintedAt + PAUSE - performance.now();
+    if (wait > 0) timer = setTimeout(draw, wait);
+    else draw();
+  }
+  return {
+    refresh: refresh2,
+    place,
+    destroy() {
+      gone = true;
+      clearTimeout(timer);
+      cancelAnimationFrame(frameId);
+      box.remove();
+    }
+  };
+}
+
 // src/spring.ts
 var reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 var moving = /* @__PURE__ */ new Set();
@@ -554,141 +1504,6 @@ function watchKeyboard(element, active) {
   };
 }
 
-// src/layer.ts
-var stack = [];
-var layers = /* @__PURE__ */ new Map();
-function layerIn(container) {
-  let layer = layers.get(container);
-  if (!layer?.isConnected) {
-    layer = document.createElement("div");
-    layer.className = "lg-sheet-layer";
-    container.append(layer);
-    layers.set(container, layer);
-  }
-  return layer;
-}
-function dropEmptyLayers() {
-  for (const [container, layer] of layers) {
-    if (layer.childElementCount) continue;
-    layer.remove();
-    layers.delete(container);
-  }
-}
-var topSheet = () => stack.at(-1);
-var below = (sheet) => stack[stack.indexOf(sheet) - 1];
-function push(sheet) {
-  if (!stack.includes(sheet)) stack.push(sheet);
-  refresh();
-}
-function remove(sheet) {
-  const index = stack.indexOf(sheet);
-  if (index >= 0) stack.splice(index, 1);
-  sheet.element.inert = false;
-  if (!stack.length) paintPage(0, null);
-  refresh();
-  for (const other of stack) other.repaint();
-  dropEmptyLayers();
-}
-function refresh() {
-  const blocking = stack.filter((sheet) => sheet.blocking);
-  const top = blocking.at(-1);
-  for (const sheet of stack) {
-    const covered = top !== void 0 && stack.indexOf(sheet) < stack.indexOf(top);
-    sheet.element.inert = covered;
-    if (sheet === top) sheet.element.setAttribute("aria-modal", "true");
-    else sheet.element.removeAttribute("aria-modal");
-  }
-  setPageInert(top !== void 0, top?.scope ?? null);
-  if (top && stack.some((sheet) => sheet.blocking && lockWanted.has(sheet))) lockScroll();
-  else unlockScroll();
-}
-var inerted = /* @__PURE__ */ new Set();
-function setPageInert(on, scope) {
-  for (const element of inerted) element.inert = false;
-  inerted.clear();
-  if (!on) return;
-  const keep = new Set(layers.values());
-  for (const element of Array.from((scope ?? document.body).children)) {
-    if (keep.has(element) || [...keep].some((layer) => element.contains(layer))) continue;
-    if (element.inert || element instanceof HTMLScriptElement || element instanceof HTMLStyleElement) continue;
-    element.inert = true;
-    inerted.add(element);
-  }
-}
-var lockWanted = /* @__PURE__ */ new WeakSet();
-function wantsScrollLock(sheet, on) {
-  if (on) lockWanted.add(sheet);
-  else lockWanted.delete(sheet);
-}
-var lockedAt = -1;
-var saved = "";
-function lockScroll() {
-  if (lockedAt >= 0) return;
-  lockedAt = window.scrollY;
-  const body = document.body.style;
-  saved = body.cssText;
-  body.position = "fixed";
-  body.top = `-${lockedAt}px`;
-  body.left = "0";
-  body.right = "0";
-  body.overflow = "hidden";
-}
-function unlockScroll() {
-  if (lockedAt < 0) return;
-  const y = lockedAt;
-  lockedAt = -1;
-  document.body.style.cssText = saved;
-  window.scrollTo({ top: y, behavior: "instant" });
-}
-var painted = /* @__PURE__ */ new Map();
-var lastLift = 0;
-function resetPage() {
-  paintPage(0, null);
-}
-function paintPage(lift, options) {
-  if (lift === lastLift && (lift === 0 || options)) return;
-  lastLift = lift;
-  const root = document.documentElement;
-  if (lift <= 1e-3 || !options) {
-    for (const [element, style] of painted) element.style.cssText = style;
-    painted.clear();
-    root.classList.remove("lg-sheet-stepped-back");
-    return;
-  }
-  const { scale = 0.065, offset = 12, radius = 12, dim = 0, tilt = 0 } = options;
-  if (!painted.size) {
-    for (const element of stepBackTargets(options)) {
-      painted.set(element, element.style.cssText);
-      const scrolled = lockedAt >= 0 ? lockedAt : window.scrollY;
-      const top = element.getBoundingClientRect().top + scrolled;
-      element.style.transformOrigin = getComputedStyle(element).position === "fixed" ? "50% 50%" : `50% ${scrolled + window.innerHeight / 2 - top}px`;
-      element.style.willChange = "transform";
-      if (radius) {
-        element.style.borderRadius = `${radius}px`;
-        element.style.overflow = "clip";
-      }
-    }
-    root.classList.add("lg-sheet-stepped-back");
-  }
-  const lean = tilt ? `perspective(${Math.round(window.innerHeight * 1.4)}px) ` : "";
-  const transform = `${lean}translate3d(0, ${lift * offset}px, 0) scale(${1 - lift * scale})${tilt ? ` rotateX(${lift * tilt}deg)` : ""}`;
-  for (const element of painted.keys()) {
-    element.style.transform = transform;
-    if (dim) element.style.filter = `brightness(${1 - lift * dim})`;
-  }
-}
-function stepBackTargets(options) {
-  const { targets } = options;
-  if (typeof targets === "function") return [...targets()];
-  if (typeof targets === "string") return Array.from(document.querySelectorAll(targets));
-  const marked = Array.from(document.querySelectorAll("[data-sheet-page]"));
-  if (marked.length) return marked;
-  const keep = new Set(layers.values());
-  return Array.from(document.body.children).filter(
-    (element) => !keep.has(element) && !(element instanceof HTMLScriptElement || element instanceof HTMLStyleElement) && getComputedStyle(element).position !== "fixed"
-  );
-}
-
 // src/peeks.ts
 var CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
 var LOOKS = "background transparency clear blur radius text accent rim highlight shadow grabber grabber-width light-angle padding".split(
@@ -1002,551 +1817,6 @@ var Peeks = class {
   }
 };
 
-// src/refraction.ts
-var svgNamespace = "http://www.w3.org/2000/svg";
-var filterSequence = 0;
-function svgElement(name, attributes) {
-  const element = document.createElementNS(svgNamespace, name);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
-  return element;
-}
-var GLASS_INDEX = 1.5;
-var RIM_HEIGHT = 1;
-var SLAB = 0.5;
-var PROFILE_STEPS = 128;
-var squircle = (x) => (1 - (1 - x) ** 4) ** 0.25;
-function rimProfile() {
-  const table = new Float64Array(PROFILE_STEPS + 1);
-  const step = 1 / PROFILE_STEPS;
-  for (let i = 0; i <= PROFILE_STEPS; i++) {
-    const x = Math.min(1, Math.max(step / 4, i * step));
-    const a = Math.max(0, x - step / 4);
-    const b = Math.min(1, x + step / 4);
-    const slope = (squircle(b) - squircle(a)) / (b - a) * RIM_HEIGHT;
-    const incidence = Math.atan(slope);
-    const refracted = Math.asin(Math.sin(incidence) / GLASS_INDEX);
-    table[i] = Math.tan(incidence - refracted) * (squircle(x) * RIM_HEIGHT + SLAB);
-  }
-  table[PROFILE_STEPS] = 0;
-  return table;
-}
-var profile;
-function rimBend(x) {
-  profile ??= rimProfile();
-  const at = Math.min(1, Math.max(0, x)) * PROFILE_STEPS;
-  const i = Math.min(PROFILE_STEPS - 1, Math.floor(at));
-  return profile[i] + (profile[i + 1] - profile[i]) * (at - i);
-}
-function rimShape(radius, kind) {
-  if (kind === "clear") {
-    const rim2 = Math.max(6, Math.min(48, radius * 0.95));
-    return { rim: rim2, scale: Math.ceil(rim2 * 1.05), kind };
-  }
-  if (kind === "fold") return { rim: Math.max(6, radius * 0.7), scale: Math.round(radius * 3), kind };
-  const rim = Math.max(6, radius * 0.8);
-  return { rim, scale: Math.ceil(2 * rim * rimBend(0)) + 1, kind };
-}
-function rimPixels(width, height, corner, kind) {
-  const data = new Uint8ClampedArray(width * height * 4);
-  const radius = Math.max(4, Math.min(corner, width / 2, height / 2));
-  const { rim, scale } = rimShape(radius, kind);
-  const half = (offset, flat) => Math.sign(offset) * Math.max(0, Math.abs(offset) - flat);
-  const flatX = width / 2 - radius;
-  const flatY = height / 2 - radius;
-  const middleStart = Math.max(0, Math.ceil(radius - 0.5));
-  const put = (x, y, r, g) => {
-    const index = (y * width + x) * 4;
-    data[index] = r;
-    data[index + 1] = g;
-    data[index + 2] = 128;
-    data[index + 3] = 255;
-  };
-  for (let y = 0; y < Math.ceil(height / 2); y++) {
-    const dy = y + 0.5 - height / 2;
-    const ny = half(dy, flatY);
-    const mirrorY = height - 1 - y;
-    for (let x = 0; x < Math.ceil(width / 2); x++) {
-      if (x > middleStart) {
-        const from = (y * width + middleStart) * 4;
-        const fromMirror = (mirrorY * width + middleStart) * 4;
-        put(x, y, data[from], data[from + 1]);
-        put(width - 1 - x, y, data[from], data[from + 1]);
-        put(x, mirrorY, data[fromMirror], data[fromMirror + 1]);
-        put(width - 1 - x, mirrorY, data[fromMirror], data[fromMirror + 1]);
-        continue;
-      }
-      const dx = x + 0.5 - width / 2;
-      const nx = half(dx, flatX);
-      const length = Math.hypot(nx, ny);
-      let outward;
-      if (kind === "clear") {
-        const depth = Math.min(rim, Math.max(0, radius - length));
-        outward = depth - rim * (depth / rim) ** 4;
-      } else if (kind === "fold") {
-        const edge = Math.min(1, Math.max(0, (length - radius + rim) / rim));
-        outward = -(1 - Math.sqrt(1 - edge * edge)) * scale / 2;
-      } else {
-        outward = -rimBend((radius - length) / rim) * rim;
-      }
-      const unit = outward * 255 / scale / (length || 1);
-      const px = nx * unit;
-      const py = ny * unit;
-      const clamp2 = (value) => Math.min(255, Math.max(0, value));
-      put(x, y, clamp2(128 + px), clamp2(128 + py));
-      put(width - 1 - x, y, clamp2(128 - px), clamp2(128 + py));
-      put(x, mirrorY, clamp2(128 + px), clamp2(128 - py));
-      put(width - 1 - x, mirrorY, clamp2(128 - px), clamp2(128 - py));
-    }
-  }
-  return data;
-}
-var rimMaps = /* @__PURE__ */ new Map();
-var RIM_MAP_CACHE_SIZE = 24;
-function rimMap(width, height, corner, kind) {
-  const key = `${width}x${height}r${corner}${kind}`;
-  const cached = rimMaps.get(key);
-  if (cached) {
-    rimMaps.delete(key);
-    rimMaps.set(key, cached);
-    return cached;
-  }
-  const url = drawRimMap(width, height, corner, kind);
-  if (url) {
-    rimMaps.set(key, url);
-    if (rimMaps.size > RIM_MAP_CACHE_SIZE) rimMaps.delete(rimMaps.keys().next().value);
-  }
-  return url;
-}
-function drawRimMap(width, height, corner, kind) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  const image = context.createImageData(width, height);
-  image.data.set(rimPixels(width, height, corner, kind));
-  context.putImageData(image, 0, 0);
-  return canvas.toDataURL();
-}
-function dispersed(scale, clear) {
-  const bend = (amount, result) => svgElement("feDisplacementMap", {
-    in: "SourceGraphic",
-    in2: "rim",
-    xChannelSelector: "R",
-    yChannelSelector: "G",
-    scale: amount,
-    result
-  });
-  if (clear) return [bend(scale, "bent")];
-  const only = (channel, from, result) => svgElement("feColorMatrix", {
-    in: from,
-    type: "matrix",
-    result,
-    values: [0, 1, 2].map((row) => [0, 1, 2, 3, 4].map((column) => row === channel && column === row ? 1 : 0).join(" ")).concat("0 0 0 1 0").join(" ")
-  });
-  return [
-    bend(scale * (1 - DISPERSION), "red"),
-    only(0, "red", "r"),
-    bend(scale, "green"),
-    only(1, "green", "g"),
-    bend(scale * (1 + DISPERSION), "blue"),
-    only(2, "blue", "b"),
-    svgElement("feBlend", { in: "r", in2: "g", mode: "screen", result: "rg" }),
-    svgElement("feBlend", { in: "rg", in2: "b", mode: "screen" })
-  ];
-}
-var DISPERSION = 0.06;
-var filterProperty = "--lg-sheet-refraction-filter";
-var blurProperty = "--lg-sheet-blur";
-function rendersBackdropSvgFilters() {
-  const data = navigator.userAgentData;
-  if (data?.brands?.some(({ brand }) => brand === "Chromium")) return true;
-  return /Chrome\//.test(navigator.userAgent);
-}
-function refractionMode() {
-  if (CSS.supports("backdrop-filter", "url(#lg-sheet-test)") && rendersBackdropSvgFilters()) return "backdrop";
-  if (CSS.supports("filter", "url(#lg-sheet-test)")) return "copy";
-  return void 0;
-}
-function mountRefraction(nav, mode, chosen) {
-  const sources = chosen ?? "[data-sheet-refract]";
-  const assets = svgElement("svg", { "aria-hidden": "true", class: "lg-sheet__refraction-assets" });
-  const layers2 = /* @__PURE__ */ new Map();
-  const reduced = matchMedia("(prefers-reduced-transparency: reduce)");
-  const listeners = new AbortController();
-  let transparency;
-  let pending = 0;
-  function createLayer(target) {
-    const id = `lg-sheet-refraction-${++filterSequence}`;
-    const units = mode === "copy" ? "objectBoundingBox" : "userSpaceOnUse";
-    const filter = svgElement("filter", {
-      id,
-      filterUnits: units,
-      primitiveUnits: units,
-      "color-interpolation-filters": "sRGB"
-    });
-    assets.append(filter);
-    observer.observe(target);
-    const layer = { filter, version: 0, width: 0, height: 0, radius: 0, clear: false };
-    if (mode === "copy") {
-      layer.copy = document.createElement("span");
-      layer.copy.className = "lg-sheet__refraction-copy";
-      layer.copy.setAttribute("aria-hidden", "true");
-      const lens = document.createElement("span");
-      lens.className = "lg-sheet__refraction-lens";
-      const frame = document.createElement("span");
-      frame.className = "lg-sheet__refraction-frame";
-      lens.append(frame);
-      layer.copy.append(lens);
-      target.prepend(layer.copy);
-      fillCopy(layer.copy);
-    }
-    return layer;
-  }
-  const opaque = (color) => Boolean(color) && color !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(color);
-  function backgroundBehind(element) {
-    for (let node = element; node; node = node.parentElement) {
-      const color = getComputedStyle(node).backgroundColor;
-      if (opaque(color)) return color;
-    }
-    return "canvas";
-  }
-  function pinnedToViewport(element) {
-    for (let node = element; node; node = node.parentElement) {
-      const position = getComputedStyle(node).position;
-      if (position === "fixed") return true;
-      if (position === "sticky") return false;
-    }
-    return false;
-  }
-  function sourceElements() {
-    const found = typeof sources === "string" ? document.querySelectorAll(sources) : sources();
-    return [...found].filter(
-      (element) => !nav.contains(element) && (chosen !== void 0 || element.getAttribute("data-sheet-refract") === "scroll" || pinnedToViewport(element))
-    );
-  }
-  const lensOf = (copy) => copy.firstElementChild;
-  const frameOf = (copy) => lensOf(copy).firstElementChild;
-  function pointLens(layer) {
-    if (!layer.copy || !layer.version) return;
-    const filter = layer.flipped && layer.twin ? layer.twin : layer.filter;
-    lensOf(layer.copy).style.filter = `url(#${filter.id})`;
-  }
-  const clones = /* @__PURE__ */ new Map();
-  function fillCopy(copy) {
-    const pairs = [];
-    for (const source of sourceElements()) {
-      const clone = source.cloneNode(true);
-      clone.removeAttribute("id");
-      for (const element of clone.querySelectorAll("[id]")) element.removeAttribute("id");
-      clone.inert = true;
-      if (!opaque(getComputedStyle(source).backgroundColor)) clone.style.backgroundColor = backgroundBehind(source);
-      pairs.push([source, clone]);
-    }
-    frameOf(copy).replaceChildren(...pairs.map(([, clone]) => clone));
-    clones.set(copy, pairs);
-  }
-  function align() {
-    aligning = 0;
-    for (const [target, layer] of layers2) {
-      if (!layer.copy) continue;
-      const box = target.getBoundingClientRect();
-      layer.flipped = !layer.flipped;
-      pointLens(layer);
-      for (const [source, clone] of clones.get(layer.copy) ?? []) {
-        const rect = source.getBoundingClientRect();
-        const style = clone.style;
-        style.setProperty("position", "absolute", "important");
-        style.setProperty("inset", "auto", "important");
-        style.setProperty("margin", "0", "important");
-        style.setProperty("box-sizing", "border-box", "important");
-        style.left = "0";
-        style.top = "0";
-        style.width = `${rect.width}px`;
-        style.height = `${rect.height}px`;
-        let x = rect.left - box.left;
-        let y = rect.top - box.top;
-        style.translate = `${x}px ${y}px`;
-        const first = source.firstElementChild;
-        const copied = clone.firstElementChild;
-        if (first && copied) {
-          const want = first.getBoundingClientRect();
-          const got = copied.getBoundingClientRect();
-          x += want.left - got.left;
-          y += want.top - got.top;
-          if (x !== rect.left - box.left || y !== rect.top - box.top) style.translate = `${x}px ${y}px`;
-        }
-      }
-    }
-  }
-  let aligning = 0;
-  function scheduleAlign() {
-    if (!aligning) aligning = requestAnimationFrame(align);
-  }
-  function paint() {
-    pending = 0;
-    const active = transparency === void 0 ? !reduced.matches : transparency > 0;
-    const clear = transparency === 100;
-    for (const [target, layer] of layers2) {
-      if (!active || layer.copy && !clones.get(layer.copy)?.length) {
-        target.style.removeProperty(filterProperty);
-        target.style.removeProperty(blurProperty);
-        if (layer.copy) lensOf(layer.copy).style.removeProperty("filter");
-        continue;
-      }
-      const rect = target.getBoundingClientRect();
-      const width = Math.round(rect.width);
-      const height = Math.round(rect.height);
-      if (width < 8 || height < 8) continue;
-      const radius = Math.round(
-        Math.min(parseFloat(getComputedStyle(target).borderTopLeftRadius) || Infinity, width / 2, height / 2)
-      );
-      if (width !== layer.width || height !== layer.height || radius !== layer.radius || clear !== layer.clear) {
-        const kind = clear ? "clear" : layer.copy ? "fold" : "lens";
-        const map = rimMap(width, height, radius, kind);
-        if (!map) continue;
-        layer.width = width;
-        layer.height = height;
-        layer.radius = radius;
-        layer.clear = clear;
-        const scale = rimShape(radius, kind).scale;
-        if (layer.copy) void buildCopyFilter(layer, map, width, height, scale);
-        else {
-          const pad = Math.ceil(radius * 1.7);
-          for (const [name, value] of Object.entries({
-            x: -pad,
-            y: -pad,
-            width: width + 2 * pad,
-            height: height + 2 * pad
-          })) {
-            layer.filter.setAttribute(name, String(value));
-          }
-          layer.filter.replaceChildren(
-            svgElement("feImage", { href: map, x: 0, y: 0, width, height, preserveAspectRatio: "none", result: "rim" }),
-            ...dispersed(scale, clear)
-          );
-        }
-      }
-      if (!layer.copy) target.style.setProperty(filterProperty, `url(#${layer.filter.id})`);
-      else pointLens(layer);
-      target.style.setProperty(blurProperty, "0px");
-    }
-  }
-  function hasOwnContent(element) {
-    if (element instanceof HTMLImageElement || element instanceof HTMLVideoElement || element instanceof HTMLCanvasElement || element instanceof SVGSVGElement || element instanceof HTMLIFrameElement)
-      return true;
-    for (const node of element.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return true;
-    }
-    return getComputedStyle(element).backgroundImage !== "none";
-  }
-  const imageColors = /* @__PURE__ */ new Map();
-  function imageColor(url) {
-    const known = imageColors.get(url);
-    if (known === void 0) {
-      const image = new Image();
-      if (new URL(url, location.href).origin !== location.origin) image.crossOrigin = "anonymous";
-      image.src = url;
-      imageColors.set(
-        url,
-        image.decode().then(() => {
-          const canvas = document.createElement("canvas");
-          canvas.width = canvas.height = 8;
-          const context = canvas.getContext("2d", { willReadFrequently: true });
-          if (!context) throw new Error("no canvas");
-          context.drawImage(image, 0, 0, 8, 8);
-          const data = context.getImageData(0, 0, 8, 8).data;
-          let r = 0, g = 0, b = 0, weight = 0;
-          for (let k = 0; k < data.length; k += 4) {
-            const a = data[k + 3] / 255;
-            r += data[k] * a;
-            g += data[k + 1] * a;
-            b += data[k + 2] * a;
-            weight += a;
-          }
-          imageColors.set(url, weight ? [r / weight, g / weight, b / weight] : null);
-          scheduleCheck();
-        }).catch(() => {
-          imageColors.set(url, null);
-        })
-      );
-      return void 0;
-    }
-    return known instanceof Promise ? void 0 : known;
-  }
-  function imageOf(element) {
-    if (element instanceof HTMLImageElement) return element.currentSrc || element.src || void 0;
-    const match = /url\(["']?([^"')]+)["']?\)/.exec(getComputedStyle(element).backgroundImage);
-    return match?.[1];
-  }
-  function behind(target) {
-    const box = target.getBoundingClientRect();
-    if (!box.width || !box.height) return { busy: false };
-    let busy = false;
-    let r = 0, g = 0, b = 0, hits = 0;
-    for (const fy of [0.2, 0.5, 0.8]) {
-      for (let i = 0; i < 7; i++) {
-        const x = box.left + box.width * (i + 0.5) / 7;
-        const y = box.top + box.height * fy;
-        for (const element of document.elementsFromPoint(x, y)) {
-          if (nav.contains(element) || element === document.documentElement || element === document.body) continue;
-          if (!hasOwnContent(element)) continue;
-          busy = true;
-          const url = imageOf(element);
-          const color = url ? imageColor(url) : void 0;
-          if (color) {
-            r += color[0];
-            g += color[1];
-            b += color[2];
-            hits++;
-          }
-          break;
-        }
-      }
-    }
-    return hits >= 5 ? { busy, color: [r / hits, g / hits, b / hits] } : { busy };
-  }
-  const mix = (color, toward, amount) => color.map((c) => Math.round(c + (toward - c) * amount)).join(" ");
-  let checking = 0;
-  function checkBehind() {
-    checking = 0;
-    for (const target of layers2.keys()) {
-      const { busy, color } = behind(target);
-      target.classList.toggle("lg-sheet__glass--busy", busy);
-      if (color) {
-        target.style.setProperty("--lg-sheet-rim", `rgb(${mix(color, 255, 0.45)} / .8)`);
-        target.style.setProperty("--lg-sheet-highlight", `rgb(${mix(color, 255, 0.7)} / .95)`);
-        target.style.setProperty("--lg-sheet-shadow", `rgb(${mix(color, 0, 0.35)} / .38)`);
-      } else {
-        for (const name of ["--lg-sheet-rim", "--lg-sheet-highlight", "--lg-sheet-shadow"])
-          target.style.removeProperty(name);
-      }
-    }
-  }
-  function scheduleCheck() {
-    if (!checking) checking = requestAnimationFrame(checkBehind);
-  }
-  let stale = false;
-  function schedule() {
-    if (document.hidden) {
-      stale = true;
-      return;
-    }
-    if (!pending) pending = requestAnimationFrame(paint);
-    scheduleAlign();
-    scheduleCheck();
-  }
-  document.addEventListener(
-    "visibilitychange",
-    () => {
-      if (document.hidden) {
-        cancelAnimationFrame(pending);
-        cancelAnimationFrame(aligning);
-        cancelAnimationFrame(checking);
-        if (pending || aligning || checking) stale = true;
-        pending = aligning = checking = 0;
-      } else if (stale) {
-        stale = false;
-        schedule();
-      }
-    },
-    { signal: listeners.signal }
-  );
-  async function buildCopyFilter(layer, map, width, height, scale) {
-    const image = new Image();
-    image.src = map;
-    try {
-      await image.decode();
-    } catch {
-      return;
-    }
-    if (layer.width !== width || layer.height !== height || !layer.copy) return;
-    const short = Math.min(width, height);
-    const kx = short / width;
-    const ky = short / height;
-    for (const [name, value] of Object.entries({ x: 0, y: 0, width: 1, height: 1 }))
-      layer.filter.setAttribute(name, String(value));
-    layer.filter.replaceChildren(
-      svgElement("feImage", { href: map, x: 0, y: 0, width: 1, height: 1, preserveAspectRatio: "none", result: "raw" }),
-      svgElement("feColorMatrix", {
-        in: "raw",
-        type: "matrix",
-        result: "rim",
-        values: `${kx} 0 0 0 ${(1 - kx) / 2} 0 ${ky} 0 0 ${(1 - ky) / 2} 0 0 1 0 0 0 0 0 1 0`
-      }),
-      svgElement("feDisplacementMap", {
-        in: "SourceGraphic",
-        in2: "rim",
-        xChannelSelector: "R",
-        yChannelSelector: "G",
-        scale: scale / short
-      })
-    );
-    layer.filter.id = `${layer.filter.id.replace(/-v\d+$/, "")}-v${++layer.version}`;
-    layer.twin?.remove();
-    layer.twin = layer.filter.cloneNode(true);
-    layer.twin.id = `${layer.filter.id}-b`;
-    layer.filter.after(layer.twin);
-    const apply = () => pointLens(layer);
-    apply();
-    setTimeout(apply, 60);
-    setTimeout(apply, 250);
-  }
-  const observer = new ResizeObserver(schedule);
-  reduced.addEventListener("change", schedule, { signal: listeners.signal });
-  addEventListener("scroll", scheduleCheck, { capture: true, passive: true, signal: listeners.signal });
-  if (mode === "copy") {
-    addEventListener("scroll", align, { capture: true, passive: true, signal: listeners.signal });
-    observer.observe(document.documentElement);
-    addEventListener("resize", scheduleAlign, { passive: true, signal: listeners.signal });
-  }
-  nav.after(assets);
-  function removeLayer(target, layer) {
-    observer.unobserve(target);
-    layer.filter.remove();
-    layer.twin?.remove();
-    target.style.removeProperty(filterProperty);
-    target.style.removeProperty(blurProperty);
-    target.classList.remove("lg-sheet__glass--busy");
-    for (const name of ["--lg-sheet-rim", "--lg-sheet-highlight", "--lg-sheet-shadow"])
-      target.style.removeProperty(name);
-    if (layer.copy) {
-      clones.delete(layer.copy);
-      layer.copy.remove();
-    }
-    layers2.delete(target);
-  }
-  return {
-    sync(targets) {
-      for (const [target, layer] of layers2) {
-        if (!targets.includes(target)) removeLayer(target, layer);
-      }
-      for (const target of targets) {
-        if (!layers2.has(target)) layers2.set(target, createLayer(target));
-      }
-      schedule();
-    },
-    /** Copy the source elements again, after their content changed. */
-    refreshSources() {
-      for (const layer of layers2.values()) if (layer.copy) fillCopy(layer.copy);
-      schedule();
-    },
-    setTransparency(value) {
-      transparency = value;
-      schedule();
-    },
-    destroy() {
-      listeners.abort();
-      observer.disconnect();
-      cancelAnimationFrame(pending);
-      cancelAnimationFrame(aligning);
-      cancelAnimationFrame(checking);
-      for (const [target, layer] of layers2) removeLayer(target, layer);
-      assets.remove();
-    }
-  };
-}
-
 // src/rim.ts
 function createRims() {
   const rims = /* @__PURE__ */ new Map();
@@ -1600,7 +1870,7 @@ var MOVE_LABELS = {
   center: "Move to the middle"
 };
 var FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"]), [contenteditable]';
-var sequence = 0;
+var sequence2 = 0;
 var Sheet = class {
   element;
   body;
@@ -1615,6 +1885,9 @@ var Sheet = class {
   stopKeyboard;
   rims = createRims();
   refraction = null;
+  bend = null;
+  /** Something else than the sheet moving asked for another look at what's behind it. */
+  pageChanged = true;
   peeks = null;
   container;
   contained;
@@ -1660,7 +1933,7 @@ var Sheet = class {
   applied = {};
   constructor(options) {
     this.options = options;
-    const id = `lg-sheet-${++sequence}`;
+    const id = `lg-sheet-${++sequence2}`;
     this.container = options.container ?? document.body;
     this.contained = this.container !== document.body;
     this.backdrop = document.createElement("div");
@@ -1698,13 +1971,17 @@ var Sheet = class {
     this.detachGestures = attachGestures(this);
     this.stopKeyboard = watchKeyboard(this.element, () => this.options.keyboard !== false && this.opened);
     this.resizeObserver = new ResizeObserver(() => this.remeasure());
-    window.addEventListener("resize", () => this.remeasure(), { signal: this.listeners.signal, passive: true });
-    window.addEventListener("scroll", () => this.lookSoon(), {
+    const resized = () => {
+      this.remeasure();
+      this.lookAgain();
+    };
+    window.addEventListener("resize", resized, { signal: this.listeners.signal, passive: true });
+    window.addEventListener("scroll", ({ target }) => this.lookAgain(target), {
       signal: this.listeners.signal,
       passive: true,
       capture: true
     });
-    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => this.lookSoon(0), {
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => this.lookAgain(), {
       signal: this.listeners.signal
     });
     this.apply();
@@ -1768,6 +2045,7 @@ var Sheet = class {
     else this.backdrop.style.removeProperty("--lg-sheet-backdrop-color");
     element.classList.toggle("lg-sheet--no-rim", glass.rim === false);
     element.classList.toggle("lg-sheet--clear", glass.transparency === 100 && !glass.blur);
+    this.pageChanged = true;
     this.lookSoon(0);
     this.rims.sync(glass.rim === false ? [] : [element]);
     this.applyGrabber();
@@ -2021,6 +2299,12 @@ var Sheet = class {
     return this.element.classList.contains("lg-sheet--left") ? -1 : 1;
   }
   // ---------------------------------------------------------------------------------------------------- readable
+  /** The page behind it changed, for example because `target` scrolled. */
+  lookAgain(target) {
+    if (target instanceof Node && this.element.contains(target)) return;
+    this.pageChanged = true;
+    this.lookSoon();
+  }
   /** Look again at what's behind it, not more often than needed. */
   lookSoon = (wait = 160) => {
     if (this.looking || !this.opened) return;
@@ -2058,10 +2342,24 @@ var Sheet = class {
     probe.remove();
     return ink;
   }
+  /** The bent edge, for as long as it's open, right above the page and not cut back to float. */
+  bendEdge() {
+    const glass = this.options.glass ?? {};
+    const wanted = glass.refraction === "rim" && glass.transparency !== 0 && this.opened && !this.floats && !below(this) && !reducedTransparency();
+    if (!wanted) {
+      this.bend?.destroy();
+      this.bend = null;
+      return;
+    }
+    this.bend ??= mountBend(this.element, () => this.mode !== "bottom");
+    this.bend.refresh();
+  }
   adapt() {
     const { element } = this;
     const glass = this.options.glass ?? {};
     if (!this.opened || this.closing) return;
+    if (this.pageChanged) this.bendEdge();
+    this.pageChanged = false;
     const asked = clamp(
       glass.transparency ?? (Number(getComputedStyle(element).getPropertyValue("--lg-sheet-transparency")) || 14),
       0,
@@ -2216,6 +2514,7 @@ var Sheet = class {
     } else if (this.options.modalFrom !== void 0) modal = clamp(value / Math.max(1, first), 0, 1);
     this.backdrop.style.opacity = String(modal * (this.options.backdrop?.dim ?? 0.3));
     this.backdrop.classList.toggle("lg-sheet-backdrop--live", modal > 0.01);
+    const dimmed = modal * (this.options.backdrop?.dim ?? 0.3);
     let pageLift = 0;
     const from = this.heightsPx.length > 1 ? this.heightsPx[this.heightsPx.length - 2] : 0;
     const reaches = !this.simple && this.mode !== "panel" && top >= this.full - 2;
@@ -2232,6 +2531,7 @@ var Sheet = class {
       if (under) under.stepBack(pageLift);
       else paintPage(pageLift, stepBack);
     }
+    this.bend?.place(dimmed, this.options.backdrop?.color ?? "#000");
     this.lookSoon();
     const offset = Math.max(0, this.full - value);
     element.classList.toggle("lg-sheet--at-top", value >= top - 2 && this.heightsPx.length > 0);
@@ -2359,6 +2659,7 @@ var Sheet = class {
     }
     if (!this.opened) {
       this.opened = true;
+      this.pageChanged = true;
       this.returnFocus = document.activeElement;
       const layer = this.layer;
       layer.append(this.backdrop, this.element);
@@ -2470,6 +2771,8 @@ var Sheet = class {
   detach() {
     if (!this.opened) return;
     this.opened = false;
+    this.bend?.destroy();
+    this.bend = null;
     this.resizeObserver.disconnect();
     this.backdrop.style.pointerEvents = "";
     if (topSheet() === this) {
@@ -2500,6 +2803,7 @@ var Sheet = class {
     this.stopKeyboard();
     this.peeks?.destroy();
     this.refraction?.destroy();
+    this.bend?.destroy();
     this.rims.destroy();
     const resolve = this.resolveClose;
     this.closing = null;

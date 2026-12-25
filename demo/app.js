@@ -159,6 +159,8 @@ function sheetGlass() {
     transparency: material ? 0 : Math.round(82 - look.clarity * 0.74),
     background: material ? 'var(--m-surface-container-low)' : 'var(--glass-face)',
     rim: !material,
+    // Its edge bends the page behind it, like the bar does.
+    refraction: material ? false : 'rim',
     blur: material ? 0 : Math.round(12 + look.clarity * 0.14),
     colors: { accent: 'var(--accent)', text: 'var(--ink)' },
   };

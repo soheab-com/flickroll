@@ -124,7 +124,7 @@
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   }
   .lg-sheet--no-rim .lg-sheet__rim { display: none; }
-  .lg-sheet > :not(.lg-sheet__rim, .lg-sheet__refraction-copy) { position: relative; z-index: 1; }
+  .lg-sheet > :not(.lg-sheet__rim, .lg-sheet__refraction-copy, .lg-sheet__bend) { position: relative; z-index: 1; }
 
   .lg-sheet__grabber {
     flex: none;
@@ -365,6 +365,11 @@
     border-radius: inherit;
     pointer-events: none;
   }
+  /* The bent edge (see bend.ts): the page, its dimming and the tint of the glass, over the frosted glass itself. */
+  .lg-sheet__bend { position: absolute; inset: 0 0 auto; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; transition: opacity .25s; }
+  .lg-sheet__bend canvas { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
+  .lg-sheet__bend-shade, .lg-sheet__bend-tint { position: absolute; inset: 0; }
+  .lg-sheet__bend-tint { background: var(--_lg-glass); transition: background-color .3s; }
   .lg-sheet__refraction-lens { position: absolute; inset: 0; }
   .lg-sheet__refraction-frame { position: absolute; inset: 0; overflow: hidden; contain: paint; }
 

@@ -26,7 +26,6 @@ const GAP = 28;
 const WIDE = 900;
 const SIDE = 342;
 const PLAYER = 100;
-const MAX_ZOOM = 4;
 /** Zoomed out to less than this, letting go puts the picture back in the grid. */
 const LEAVE = 0.8;
 
@@ -69,6 +68,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   let items = grid.items;
   const material = options.look === 'material';
   const shrinks = options.zoomToClose !== false;
+  const pulls = options.pullToClose !== false;
+  const leavesAtEnd = options.swipeToClose !== false;
+  const most = Math.max(1, options.maxZoom ?? 4);
+  const plays = options.autoplay !== false;
+  const hasStrip = () => options.filmstrip !== false && items.length > 1;
   const spring: SpringOptions =
     options.spring ?? (material ? { response: 0.32, dampingRatio: 0.8 } : { response: 0.36 });
   const away = new AbortController();
@@ -153,7 +157,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   const bottom = make('div', 'flk-bottom');
   const shelf = make('div', 'flk-shelf');
   bottom.append(controls.element, shelf);
-  if (items.length > 1) bottom.append(strip);
+  if (hasStrip()) bottom.append(strip);
   bottom.append(tools);
   const panel = make('div', 'flk-info');
   const details = make('div', 'flk-info-body');
@@ -206,7 +210,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     W = innerWidth - (sided ? SIDE : 0);
     H = innerHeight;
     const above = wide() ? 76 : 70;
-    const below = (wide() ? 146 : 142) - (items.length > 1 ? 0 : 56) + (playable(item) ? PLAYER : 0);
+    const below = (wide() ? 146 : 142) - (hasStrip() ? 0 : 56) + (playable(item) ? PLAYER : 0);
     const beside = wide() ? 76 : 0;
     const room = { w: W - beside * 2, h: H - above - below };
     // Something to read gets all the room there is, up to a comfortable width.
@@ -357,7 +361,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     feel.enable(!view && !items[at]?.render);
     shelf.replaceChildren(...(view?.controls ? [view.controls] : []));
     if (!scrubbing) {
-      player?.play();
+      if (plays) player?.play();
       view?.show?.();
     }
     if (floater?.active) {
@@ -478,7 +482,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     if (scrubbing)
       resting = window.setTimeout(() => {
         if (closing) return;
-        slides.get(at)?.player?.play();
+        if (plays) slides.get(at)?.player?.play();
         slides.get(at)?.document?.show?.();
       }, 260);
   }
@@ -725,7 +729,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       if (!g.axis) {
         const sideways = Math.abs(dx) > Math.abs(dy);
         const last = (dx > 0 && at === 0) || (dx < 0 && at === items.length - 1);
-        if (sideways) g.axis = last && g.v.i < 0.5 ? 'leave' : 'swipe';
+        if (sideways) g.axis = last && leavesAtEnd && g.v.i < 0.5 ? 'leave' : 'swipe';
         else g.axis = !wide() && options.info && (dy < 0 || g.v.i > 0.02) ? 'info' : 'pull';
         g.x = c.x;
         g.y = c.y;
@@ -737,11 +741,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         const raw = (v.s * spread()) / g.spread;
         // Smaller than the screen it stays in the fingers, on its way back to the grid.
         const least = shrinks ? 0.3 : 1;
-        const s = raw > MAX_ZOOM ? MAX_ZOOM + rubberBand(raw - MAX_ZOOM, MAX_ZOOM) : soften(raw, least, MAX_ZOOM, 0.3);
+        const s = raw > most ? most + rubberBand(raw - most, most) : soften(raw, least, most, 0.3);
         stretch(v, g, c, s);
         g.sizes.add(s * 1000, 0);
         // The end of the zoom, or small enough to go back.
-        turn(raw > MAX_ZOOM || (shrinks && s < LEAVE));
+        turn(raw > most || (shrinks && s < LEAVE));
       } else if (g.axis === 'pan') {
         const limit = reach(v.s);
         move.set({ ...v, x: soften(v.x + dx, -limit.x, limit.x, W), y: soften(v.y + dy, -limit.y, limit.y, H) });
@@ -768,11 +772,11 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         move.set({ ...v, i: soften(i, 0, 1, 1) });
         turn(i > 0.5);
       } else {
-        const down = Math.max(0, dy);
+        const down = pulls ? Math.max(0, dy) : 0;
         root.classList.toggle('flk-moving', down > 12);
         move.set({
           ...v,
-          y: dy > 0 ? dy : rubberBand(dy, H * 0.4),
+          y: down || rubberBand(dy, H * 0.4),
           x: down ? dx : 0,
           s: 1 - Math.min(0.4, down / H / 1.3),
           o: 1 - Math.min(0.9, down / H / 0.55),
@@ -827,7 +831,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       stay();
       move.to(home, { x: speed.x });
     } else if (axis === 'pull') {
-      if (v.y + speed.y * 0.12 > 110) {
+      if (pulls && v.y + speed.y * 0.12 > 110) {
         flick();
         return close({ x: speed.x, y: speed.y });
       }
@@ -846,7 +850,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         return close({ x: speed.x, y: speed.y });
       }
       stay();
-      const s = clamp(v.s, 1, MAX_ZOOM);
+      const s = clamp(v.s, 1, most);
       const limit = reach(s);
       const k = s / v.s;
       const rest = (value: number, push: number, most: number) =>
@@ -910,7 +914,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       clearTimeout(tap);
       tap = 0;
       feel.release('light');
-      return zoomAt(event.clientX, event.clientY, move.now.s > 1.02 ? 1 : 2.6);
+      return zoomAt(event.clientX, event.clientY, move.now.s > 1.02 ? 1 : Math.min(2.6, most));
     }
     tap = window.setTimeout(() => {
       tap = 0;
@@ -967,7 +971,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         return;
       }
       if (event.ctrlKey || s > 1.02)
-        return zoomAt(event.clientX, event.clientY, clamp(s * Math.exp(-event.deltaY / 220), 1, MAX_ZOOM));
+        return zoomAt(event.clientX, event.clientY, clamp(s * Math.exp(-event.deltaY / 220), 1, most));
       if (Math.abs(event.deltaX) > 24 && performance.now() - turned > 450) {
         turned = performance.now();
         go(Math.sign(event.deltaX));

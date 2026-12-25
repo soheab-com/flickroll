@@ -41,7 +41,8 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 **Viewer**
 - Pictures grow out of the grid and shrink back into it.
 - Swipe from anywhere on the screen, not only on the picture. Past the last one you go back.
-- Pull down to close, up for details that follow your finger, double-tap or pinch to zoom, scrub along the filmstrip. Pinch a picture or file smaller and it goes back into the grid (`zoomToClose: false` turns that off).
+- Pull down to close, up for details that follow your finger, double-tap or pinch to zoom, scrub along the filmstrip. Pinch a picture or file smaller and it goes back into the grid.
+- Every one of those can be turned off: `zoomToClose`, `pullToClose`, `swipeToClose`, `maxZoom`, `autoplay` and `filmstrip`.
 - `remove()` lets the picture fall into the button that was pressed, opens the bin for it and goes on to the next. `confirmFrom` asks first, from the same button. A selection in the grid falls in the same way with `toss()`.
 - Every movement is a spring you can catch midway.
 

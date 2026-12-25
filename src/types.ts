@@ -87,6 +87,8 @@ export interface GridOptions<T extends Photo> {
    * Default true.
    */
   zoomToOpen?: boolean;
+  /** Pinching, or Ctrl and the wheel, changes the size of the pictures. Default true. The + and - keys always do. */
+  pinch?: boolean;
   spring?: SpringOptions;
   onOpen?: (index: number, item: T) => void;
   onSelect?: (state: { selecting: boolean; items: T[] }) => void;
@@ -138,6 +140,16 @@ export interface ViewerOptions<T extends Photo> {
    * Default true.
    */
   zoomToClose?: boolean;
+  /** Pull a picture down to put it back in the grid. Default true. */
+  pullToClose?: boolean;
+  /** Swiping past the last or first picture goes back to the grid. False only gives a little there. Default true. */
+  swipeToClose?: boolean;
+  /** How many times its size a picture can be zoomed in to. 1 turns zooming in off. Default 4. */
+  maxZoom?: number;
+  /** Play videos and GIFs as soon as they're on screen. Default true. */
+  autoplay?: boolean;
+  /** The strip of small pictures along the bottom. Default true. */
+  filmstrip?: boolean;
   /** What holding the picture or right-clicking it offers. Files keep the browser's own menu, for copying text. */
   menu?: (item: T) => MenuSection[];
   spring?: SpringOptions;

@@ -667,6 +667,10 @@ function managePage(kind) {
       menu: (f) => menu([f]),
       infoOpen: store.prefs.details,
       zoomToClose: store.prefs.zoomOut,
+      pullToClose: store.prefs.pull,
+      swipeToClose: store.prefs.ends,
+      autoplay: store.prefs.autoplay,
+      filmstrip: store.prefs.strip,
       float: true,
       onCapture: (blob, f) => {
         const a = document.createElement('a');

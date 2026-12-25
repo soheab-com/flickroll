@@ -274,7 +274,18 @@ export const store = {
   ...kept('store'),
 };
 // Someone who was here before may not have the newer ones yet.
-store.prefs = { confirm: true, dates: true, details: true, zoomIn: true, zoomOut: true, ...store.prefs };
+store.prefs = {
+  confirm: true,
+  dates: true,
+  details: true,
+  zoomIn: true,
+  zoomOut: true,
+  pull: true,
+  ends: true,
+  autoplay: true,
+  strip: true,
+  ...store.prefs,
+};
 export const save = () => keep('store', store);
 export function log(icon, text) {
   store.log = [{ icon, text, at: Date.now() }, ...store.log].slice(0, 40);

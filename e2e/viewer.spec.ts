@@ -125,3 +125,61 @@ for (const look of ['glass', 'material']) {
     });
   });
 }
+
+test('pulling down and swiping past the last can be kept from closing', async ({ page }) => {
+  await page.goto('/examples/?stay&n=3');
+  await page.getByText('Album 2', { exact: true }).tap();
+  await page.locator('.flk-tile[data-index="2"]').tap();
+  await expect(page.locator('.flk-viewer:not(.flk-moving)')).toBeVisible();
+  await page.waitForTimeout(500);
+  const finger = await touch(page);
+  const title = page.locator('.flk-title span');
+  await finger.swipe([195, 300], [195, 720]);
+  await page.waitForTimeout(600);
+  await expect(title).toHaveText('3 of 3');
+  await finger.swipe([350, 400], [30, 400]);
+  await page.waitForTimeout(600);
+  await expect(title).toHaveText('3 of 3');
+  // The other way it still goes on, and the button still closes.
+  await finger.swipe([60, 400], [340, 400]);
+  await expect(title).toHaveText('2 of 3');
+  await page.waitForTimeout(600);
+  await page.locator('.flk-close').tap();
+  await expect(page.locator('.flk-viewer')).toHaveCount(0);
+});
+
+test('without zooming, the filmstrip or playing by itself', async ({ page }) => {
+  await page.goto('/examples/?plain&gif&n=9');
+  await page.getByText('Album 2', { exact: true }).tap();
+  const finger = await touch(page);
+  const tile = page.locator('.flk-tile').first();
+  const size = await tile.evaluate((element) => element.clientWidth);
+  await finger.down([170, 400], [220, 400]);
+  await finger.move(
+    [
+      [170, 400],
+      [220, 400],
+    ],
+    [
+      [60, 400],
+      [330, 400],
+    ],
+  );
+  await finger.up();
+  await page.waitForTimeout(500);
+  expect(await tile.evaluate((element) => element.clientWidth)).toBe(size);
+
+  await page.locator('.flk-tile[data-index="1"]').tap();
+  await expect(page.locator('.flk-viewer:not(.flk-moving)')).toBeVisible();
+  await expect(page.locator('.flk-strip')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  for (let i = 0; i < 2; i++) await page.touchscreen.tap(195, 400);
+  await page.waitForTimeout(600);
+  const scale = await page
+    .locator('.flk-current')
+    .evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a);
+  expect(scale).toBeCloseTo(1, 2);
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.flk-current .flk-play')).toBeVisible();
+  await expect(page.locator('.flk-playing')).toHaveCount(0);
+});

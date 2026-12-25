@@ -169,6 +169,9 @@ function album(number: number, back = false) {
       onIndex: (_, item) => keeper.opened(item.id),
       onClose: () => keeper.opened(null),
       zoomToClose: !query.has('stay'),
+      pullToClose: !query.has('stay'),
+      swipeToClose: !query.has('stay'),
+      ...(query.has('plain') && { maxZoom: 1, filmstrip: false, autoplay: false }),
       look,
       ...(query.has('menu') && {
         menu: (item: Photo) => [
@@ -225,6 +228,7 @@ function album(number: number, back = false) {
     look,
     selectable: true,
     zoomToOpen: !query.has('stay'),
+    pinch: !query.has('plain'),
     ...(query.has('menu') && {
       menu: (chosen: Photo[], tile: HTMLElement) => [
         {

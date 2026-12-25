@@ -475,8 +475,16 @@ export const pages = [
           pref('dates', 'Dates between the pictures', 'Days, weeks, months or years, depending on the zoom'),
           pref('confirm', 'Ask before deleting', 'Deleted files stay in the trash for 30 days'),
           pref('details', 'Details beside a picture', 'On wide screens'),
-          pref('zoomIn', 'Zoom in to open', 'Keep zooming in until one picture is left, and it opens'),
-          pref('zoomOut', 'Zoom out to go back', 'Pinch an open picture smaller to put it back'),
+        ]),
+        block('Opening and going back', [
+          pref('zoomIn', 'Zoom in to open', 'Keep zooming in until one picture is left'),
+          pref('zoomOut', 'Zoom out to go back', 'Pinch an open picture smaller'),
+          pref('pull', 'Pull down to go back', 'From anywhere on the screen'),
+          pref('ends', 'Swipe past the last one to go back', 'Or past the first'),
+        ]),
+        block('Open picture', [
+          pref('autoplay', 'Play videos by themselves', 'And GIFs'),
+          pref('strip', 'Filmstrip', 'The small pictures along the bottom'),
         ]),
         block('Demo', [home, docs, code, again]),
         el('<div class="foot">Everything here stays in your browser.</div>'),

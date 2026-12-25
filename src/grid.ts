@@ -528,7 +528,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   root.addEventListener(
     'touchstart',
     (event) => {
-      if (event.touches.length !== 2 || !event.cancelable) return;
+      if (event.touches.length !== 2 || !event.cancelable || options.pinch === false) return;
       event.preventDefault();
       stopDrag();
       opened = apart(event.touches);
@@ -573,7 +573,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
   root.addEventListener(
     'wheel',
     (event) => {
-      if (!event.ctrlKey) return settleNow();
+      if (!event.ctrlKey || options.pinch === false) return settleNow();
       event.preventDefault();
       if (!pinch || finishPinch) {
         startPinch(event.clientX, event.clientY);

@@ -1461,6 +1461,9 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false, { rimOnly = 
       lens.className = "lg-navbar__refraction-lens";
       const frame = document.createElement("span");
       frame.className = "lg-navbar__refraction-frame";
+      const frost = document.createElement("span");
+      frost.className = "lg-navbar__refraction-frost";
+      frame.append(frost);
       lens.append(frame);
       layer.copy.append(lens);
       target.prepend(layer.copy);
@@ -1491,7 +1494,7 @@ function mountRefraction(nav, mode, chosen, reducedQuality = false, { rimOnly = 
     );
   }
   const lensOf = (copy) => copy.firstElementChild;
-  const frameOf = (copy) => lensOf(copy).firstElementChild;
+  const frameOf = (copy) => lensOf(copy).firstElementChild.firstElementChild;
   function pointLens(layer) {
     if (!layer.copy || !layer.version) return;
     const filter = layer.flipped && layer.twin ? layer.twin : layer.filter;
@@ -3920,6 +3923,7 @@ function mountLiquidGlassNavbar(nav, options) {
     if (glass.lightAngle !== void 0 && !Number.isFinite(glass.lightAngle))
       throw new RangeError("Glass lightAngle must be a finite number.");
     for (const style of ["clear", "tinted"]) nav.classList.toggle(`lg-navbar--glass-${style}`, glass.style === style);
+    nav.classList.toggle("lg-navbar--frosted-rim", glass.frostedRim === true);
     const values = [
       // The stylesheet multiplies the blur by the tint; undo that, so it comes out as asked.
       glass.blur === void 0 ? "" : `calc(${glass.blur}px / var(--lg-nav-tint, .4))`,
@@ -4799,4 +4803,3 @@ export {
   rubberBanded,
   watchScrollDirection
 };
-//# sourceMappingURL=index.js.map

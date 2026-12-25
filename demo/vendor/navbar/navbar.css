@@ -757,6 +757,9 @@
 /* WebKit sizes a bounding-box filter to everything inside the filtered element, so the copies are clipped one level
    below it. */
 .lg-navbar__refraction-frame { position: absolute; inset: 0; overflow: hidden; contain: paint; }
+.lg-navbar__refraction-frost { position: absolute; inset: 0; }
+/* Its own filter below the bend is fine: only one on the bent element itself or around it stops Safari. */
+.lg-navbar--frosted-rim .lg-navbar__refraction-frost { filter: blur(calc(var(--_lg-diffuse, 9px) * var(--lg-nav-tint, .4))) saturate(calc(1 + .55 * var(--lg-nav-tint, .4))); }
 
 /* Safari and Firefox blur on the pill itself: a blur never includes the element's own contents, while one on a layer
    behind them can smear the icons and the tint back into the glass, which makes it glow. A bar without sections whose

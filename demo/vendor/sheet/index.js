@@ -122,6 +122,89 @@ function judge(behind, inks, wanted, now) {
   return best ?? { scheme: now, tint: wanted };
 }
 
+// src/frost.ts
+var SMALL = 4;
+function soften({ data, width, height }, sigma) {
+  const reach = Math.round(Math.sqrt(sigma * sigma + 0.25) - 0.5);
+  if (reach < 1) return;
+  const line = new Float32Array(Math.max(width, height));
+  const pass = (from, step, length) => {
+    const at = (i) => data[from + Math.min(length - 1, Math.max(0, i)) * step];
+    let sum = 0;
+    for (let i = -reach; i <= reach; i++) sum += at(i);
+    for (let i = 0; i < length; i++) {
+      line[i] = sum / (reach * 2 + 1);
+      sum += at(i + reach + 1) - at(i - reach);
+    }
+    for (let i = 0; i < length; i++) data[from + i * step] = line[i];
+  };
+  for (let channel = 0; channel < 3; channel++)
+    for (let round = 0; round < 3; round++) {
+      for (let y = 0; y < height; y++) pass(y * width * 4 + channel, 4, width);
+      for (let x = 0; x < width; x++) pass(x * 4 + channel, width * 4, height);
+    }
+}
+function saturate({ data }, amount) {
+  if (amount === 1) return;
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    const grey = (0.213 * r + 0.715 * g + 0.072 * b) * (1 - amount);
+    data[i] = grey + r * amount;
+    data[i + 1] = grey + g * amount;
+    data[i + 2] = grey + b * amount;
+  }
+}
+function lensOf(columns, rows, width, height, depth, pull, whole, round) {
+  const bend = (into) => (1 - Math.sqrt(1 - Math.min(1, into / depth) ** 2)) * pull;
+  const shift = new Float32Array(columns * rows * 2);
+  for (let row = 0; row < rows; row++) {
+    const y = (row + 0.5) / rows * height;
+    const low = whole && y > height / 2;
+    const ny = Math.max(0, depth - (low ? height - y : y));
+    for (let column = 0; column < columns; column++) {
+      const x = (column + 0.5) / columns * width;
+      const right = x > width / 2;
+      const nx = Math.max(0, depth - (right ? width - x : x));
+      const length = Math.hypot(nx, ny);
+      if (!length) continue;
+      const i = (row * columns + column) * 2;
+      const [dx, dy] = round ? [nx / length * bend(length), ny / length * bend(length)] : [bend(nx), bend(ny)];
+      shift[i] = right ? -dx : dx;
+      shift[i + 1] = low ? -dy : dy;
+    }
+  }
+  return shift;
+}
+function look(from, to, shift, width, height, { x: left, y: top, scale }) {
+  const { data, width: across, height: down } = from;
+  const per = 1 / (scale * SMALL);
+  for (let row = 0; row < to.height; row++)
+    for (let column = 0; column < to.width; column++) {
+      const i = row * to.width + column;
+      const x = ((column + 0.5) / to.width * width + shift[i * 2] - left) * per - 0.5;
+      const y = ((row + 0.5) / to.height * height + shift[i * 2 + 1] - top) * per - 0.5;
+      const px = Math.min(across - 1, Math.max(0, x));
+      const py = Math.min(down - 1, Math.max(0, y));
+      const x0 = Math.floor(px);
+      const y0 = Math.floor(py);
+      const x1 = Math.min(across - 1, x0 + 1);
+      const y1 = Math.min(down - 1, y0 + 1);
+      const fx = px - x0;
+      const fy = py - y0;
+      const a = (y0 * across + x0) * 4;
+      const b = (y0 * across + x1) * 4;
+      const c = (y1 * across + x0) * 4;
+      const d = (y1 * across + x1) * 4;
+      const o = i * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const upper = data[a + channel] * (1 - fx) + data[b + channel] * fx;
+        const lower = data[c + channel] * (1 - fx) + data[d + channel] * fx;
+        to.data[o + channel] = upper * (1 - fy) + lower * fy;
+      }
+      to.data[o + 3] = 255;
+    }
+}
+
 // src/layer.ts
 var stack = [];
 var layers = /* @__PURE__ */ new Map();
@@ -509,12 +592,12 @@ function mountRefraction(nav, mode, chosen) {
       (element) => !nav.contains(element) && (chosen !== void 0 || element.getAttribute("data-sheet-refract") === "scroll" || pinnedToViewport(element))
     );
   }
-  const lensOf = (copy) => copy.firstElementChild;
-  const frameOf = (copy) => lensOf(copy).firstElementChild;
+  const lensOf2 = (copy) => copy.firstElementChild;
+  const frameOf = (copy) => lensOf2(copy).firstElementChild;
   function pointLens(layer) {
     if (!layer.copy || !layer.version) return;
     const filter = layer.flipped && layer.twin ? layer.twin : layer.filter;
-    lensOf(layer.copy).style.filter = `url(#${filter.id})`;
+    lensOf2(layer.copy).style.filter = `url(#${filter.id})`;
   }
   const clones = /* @__PURE__ */ new Map();
   function fillCopy(copy) {
@@ -575,7 +658,7 @@ function mountRefraction(nav, mode, chosen) {
       if (!active || layer.copy && !clones.get(layer.copy)?.length) {
         target.style.removeProperty(filterProperty);
         target.style.removeProperty(blurProperty);
-        if (layer.copy) lensOf(layer.copy).style.removeProperty("filter");
+        if (layer.copy) lensOf2(layer.copy).style.removeProperty("filter");
         continue;
       }
       const rect = target.getBoundingClientRect();
@@ -838,11 +921,10 @@ function edgePixels(width, height, corner, fade) {
   }
   return data;
 }
-function* paintBehind(canvas, above, words, again) {
+function* paintBehind(canvas, above, { words, sharp }, again) {
   const context = canvas.getContext("2d");
   if (!context) return false;
   const pen = context;
-  const sharp = Math.min(2, devicePixelRatio || 1);
   canvas.width = Math.round(innerWidth * sharp);
   canvas.height = Math.round(innerHeight * sharp);
   canvas.style.width = `${innerWidth}px`;
@@ -975,10 +1057,24 @@ async function still(canvas) {
     return canvas;
   }
 }
+function blurred(canvas, blur) {
+  try {
+    const image = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height);
+    if (!image) return null;
+    soften(image, blur / SMALL);
+    saturate(
+      image,
+      Number(getComputedStyle(document.documentElement).getPropertyValue("--lg-sheet-saturation")) || 1.7
+    );
+    return image;
+  } catch {
+    return null;
+  }
+}
 var release = (surface) => {
   if (surface instanceof HTMLImageElement) URL.revokeObjectURL(surface.src);
 };
-function mountBend(sheet, whole, words) {
+function mountBend(sheet, whole, wanted) {
   const span = (name) => Object.assign(document.createElement("span"), { className: name });
   const box = span("lg-sheet__bend");
   box.setAttribute("aria-hidden", "true");
@@ -996,6 +1092,7 @@ function mountBend(sheet, whole, words) {
   sheet.prepend(box);
   const id = `lg-sheet-bend-${++sequence}`;
   let size = "";
+  let made = "rim";
   let version = 0;
   let ready = false;
   let drawn = false;
@@ -1006,19 +1103,52 @@ function mountBend(sheet, whole, words) {
   let stale = false;
   let timer;
   let frameId = 0;
+  let behind = null;
+  let frost = null;
   let last = { dim: 0, color: "#000" };
   let placed = "";
   let then = pageMove();
   async function shape() {
     const all = whole();
+    const { style, depth } = wanted();
     const width = sheet.offsetWidth;
-    const height = all ? sheet.offsetHeight : Math.min(sheet.offsetHeight, STRIP);
+    const height = all || style === "lens" ? sheet.offsetHeight : Math.min(sheet.offsetHeight, STRIP);
     if (width < 8 || height < 8) return;
     const radius = Math.round(Number.parseFloat(getComputedStyle(sheet).borderTopLeftRadius) || 0);
-    const next = `${width} ${height} ${radius} ${all}`;
+    const next = `${width} ${height} ${radius} ${all} ${style} ${depth}`;
     if (next === size) return;
+    if (style !== made) drawn = false;
+    made = style;
     size = next;
     const corner = Math.max(4, radius);
+    const cover = (mask2) => {
+      for (const name of ["-webkit-mask", "mask"])
+        if (mask2) box.style.setProperty(name, `url(${mask2}) 0 0 / 100% 100% no-repeat`);
+        else box.style.removeProperty(name);
+      box.style.height = `${height}px`;
+    };
+    if (style !== "rim") {
+      const deep = Math.min(depth ?? 240, width / 2, all ? height / 2 : height);
+      const size2 = Math.max(style === "lens" ? 6 : SMALL, Math.sqrt(width * height / 4e4));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(width / size2);
+      canvas.height = Math.ceil(height / size2);
+      canvas.style.width = "100%";
+      canvas.style.height = "100%";
+      const pen = canvas.getContext("2d");
+      const { rim, scale } = rimShape(corner, "edge");
+      const [reach, pull] = style === "lens" ? [deep, deep * 0.76] : [rim, scale / 2];
+      if (!pen) return;
+      const shift = lensOf(canvas.width, canvas.height, width, height, reach, pull, all, style !== "lens");
+      frost = { width, height, shift, pen, to: pen.createImageData(canvas.width, canvas.height) };
+      cover(style === "lens" ? null : drawPixels(width, height, edgePixels(width, height, corner, !all)));
+      lens.style.filter = "";
+      change(canvas);
+      ready = true;
+      show();
+      return;
+    }
+    frost = null;
     const map = drawPixels(
       width,
       height,
@@ -1043,11 +1173,17 @@ function mountBend(sheet, whole, words) {
       return filter;
     });
     assets.replaceChildren(...filters);
-    box.style.height = `${height}px`;
-    for (const name of ["-webkit-mask", "mask"]) box.style.setProperty(name, `url(${mask}) 0 0 / 100% 100% no-repeat`);
+    cover(mask);
     ready = true;
     show();
     for (const wait of [60, 250]) setTimeout(show, wait);
+  }
+  function change(next) {
+    const old = surface;
+    if (old === next) return;
+    surface.replaceWith(next);
+    surface = next;
+    release(old);
   }
   function show() {
     if (gone) return;
@@ -1070,9 +1206,15 @@ function mountBend(sheet, whole, words) {
     const state = `${next} ${dim.toFixed(3)} ${color}`;
     if (state === placed) return;
     placed = state;
-    surface.style.transform = next;
     shade.style.background = color;
     shade.style.opacity = String(dim);
+    if (frost) {
+      if (!behind) return;
+      look(behind, frost.to, frost.shift, frost.width, frost.height, { x, y, scale });
+      frost.pen.putImageData(frost.to, 0, 0);
+      return;
+    }
+    surface.style.transform = next;
     flipped = !flipped;
     lens.style.filter = `url(#${id}-${version}${flipped ? "b" : "a"})`;
   }
@@ -1081,6 +1223,8 @@ function mountBend(sheet, whole, words) {
     if (gone || !sheet.isConnected) return;
     stale = false;
     let from = pageMove();
+    const { style, text, blur } = wanted();
+    const blurry = style !== "rim";
     let next;
     let painting = null;
     void shape();
@@ -1098,22 +1242,29 @@ function mountBend(sheet, whole, words) {
       }
       if (!painting) {
         next = document.createElement("canvas");
-        painting = paintBehind(next, sheet, words(), refresh2);
+        painting = paintBehind(
+          next,
+          sheet,
+          blurry ? { words: true, sharp: 1 / SMALL } : { words: text, sharp: Math.min(2, devicePixelRatio || 1) },
+          refresh2
+        );
       }
       while (performance.now() - start < budget) {
         const { done, value } = painting.next();
         if (!done) continue;
-        void still(next).then((shown) => {
+        const picture2 = blurry ? Promise.resolve(null) : still(next);
+        void picture2.then((shown) => {
           frameId = 0;
           if (gone) return;
           if (!stale) hidden = false;
           paintedAt = performance.now();
           drawn = value;
           then = from;
-          const old = surface;
-          surface.replaceWith(shown);
-          surface = shown;
-          release(old);
+          if (shown) change(shown);
+          else {
+            behind = drawn ? blurred(next, blur) : null;
+            drawn = behind !== null;
+          }
           show();
           if (stale) refresh2();
         });
@@ -1154,7 +1305,12 @@ function bendEdge(element, options = {}) {
   const { refresh: refresh2, hide, destroy } = mountBend(
     element,
     () => options.whole === true,
-    () => options.text === true
+    () => ({
+      style: options.style ?? "rim",
+      text: options.text === true,
+      blur: options.blur ?? 20,
+      depth: options.depth
+    })
   );
   refresh2();
   return { refresh: refresh2, hide, destroy };
@@ -1698,15 +1854,15 @@ var Peeks = class {
   dress() {
     const { element } = this.host;
     const style = getComputedStyle(element);
-    const looks = LOOKS.map((look) => [`--lg-sheet-${look}`, style.getPropertyValue(`--lg-sheet-${look}`)]);
+    const looks = LOOKS.map((look2) => [`--lg-sheet-${look2}`, style.getPropertyValue(`--lg-sheet-${look2}`)]);
     for (const peek of this.sides.values()) {
       for (const [name, value] of looks) {
         if (value) peek.style.setProperty(name, value);
         else peek.style.removeProperty(name);
       }
       peek.style.colorScheme = element.style.colorScheme;
-      for (const look of ["clear", "no-rim"])
-        peek.classList.toggle(`lg-sheet-peek--${look}`, element.classList.contains(`lg-sheet--${look}`));
+      for (const look2 of ["clear", "no-rim"])
+        peek.classList.toggle(`lg-sheet-peek--${look2}`, element.classList.contains(`lg-sheet--${look2}`));
     }
   }
   /** With a preview the neighbours are whole sheets, laid out like this one, so a swipe moves cards, not content. */
@@ -2433,7 +2589,7 @@ var Sheet = class {
   /** The bent edge, for as long as it's open, right above the page and not cut back to float. */
   bendEdge() {
     const glass = this.options.glass ?? {};
-    const wanted = glass.refraction === "rim" && glass.transparency !== 0 && this.opened && !this.floats && !below(this) && !reducedTransparency();
+    const wanted = typeof glass.refraction === "string" && glass.transparency !== 0 && this.opened && !this.floats && !below(this) && !reducedTransparency();
     if (!wanted) {
       this.bend?.destroy();
       this.bend = null;
@@ -2442,7 +2598,14 @@ var Sheet = class {
     this.bend ??= mountBend(
       this.element,
       () => this.mode !== "bottom",
-      () => this.options.glass?.refractionText === true
+      () => {
+        const { refraction, refractionText, blur } = this.options.glass ?? {};
+        return {
+          style: typeof refraction === "string" ? refraction : "rim",
+          text: refractionText === true,
+          blur: blur ?? 20
+        };
+      }
     );
     this.bend.refresh();
   }

@@ -113,11 +113,11 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 
 
 /* Sheets */
-.pane { padding: 4px 18px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } .pane h2 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; } .pane > p { color: var(--soft); font-size: 15px; } .pane .second { background: var(--sheet-card, light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .1))); } .side .second { background: light-dark(#fff, rgb(255 255 255 / .1)); }
-.pane .list { margin: 0; background: var(--sheet-card, light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .08))); }
+.pane { padding: 4px 18px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } .pane h2 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; } .pane > p { color: var(--soft); font-size: 15px; } .pane .second { background: light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .1)); } .side .second { background: light-dark(#fff, rgb(255 255 255 / .1)); }
+.pane .list { margin: 0; background: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .08)); }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; font-size: 16px; margin: 0; } .facts dt { color: var(--soft); } .facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .switch { appearance: none; width: 60px; height: 30px; margin: 0; border-radius: 15px; background: light-dark(rgb(0 0 0 / .16), rgb(255 255 255 / .22)); position: relative; cursor: pointer; flex: none; transition: background .2s; } .switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 35px; height: 26px; border-radius: 13px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .25); transition: translate .32s linear(0, .3 14%, .72 34%, .93 56%, .99 80%, 1); } .switch:checked { background: var(--accent); } .switch:checked::before { translate: 21px 0; }
-.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 20px; background: var(--sheet-well, light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .1))); font-size: 15px; font-weight: 560; } .seg button { height: 38px; border-radius: 18px; } .seg button[aria-pressed=true] { background: light-dark(#fff, rgb(255 255 255 / .22)); box-shadow: 0 1px 5px rgb(0 0 0 / .1); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 20px; background: light-dark(rgb(0 0 0 / .07), rgb(255 255 255 / .1)); font-size: 15px; font-weight: 560; } .seg button { height: 38px; border-radius: 18px; } .seg button[aria-pressed=true] { background: light-dark(#fff, rgb(255 255 255 / .22)); box-shadow: 0 1px 5px rgb(0 0 0 / .1); }
 
 #toasts { position: fixed; z-index: 90; left: 0; right: 0; bottom: calc(var(--bottom) + 96px); display: grid; justify-items: center; pointer-events: none; } .toast { pointer-events: auto; display: flex; align-items: center; gap: 14px; min-height: 48px; border-radius: 24px; padding: 0 20px; font-weight: 560; font-size: 16px; } .toast button { color: var(--accent); font-weight: 640; min-height: 44px; }
 .sidebar { display: none; }
@@ -147,12 +147,10 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 :root:not([data-look=material]) .flk-info::after { top: 100%; }
 .flk-info { --lg-sheet-bend-tint: var(--flk-panel); } .flk-info > :is(.flk-grabber, .flk-info-body) { position: relative; z-index: 1; }
 /* The same for the bar: a glow behind its small words. */
-.nav-host > nav.lg-navbar.lg-navbar.lg-navbar :is(button, a) [data-navbar-label] { text-shadow: 0 0 3px var(--bar-halo), 0 0 6px var(--bar-halo), 0 0 9px var(--bar-halo); }
-/* On clear sheets the page behind stays sharp, so headings get the backing of the rows. */
-:is(.lg-sheet, .flk-info) :is(.pane > h2, .pane h3, .opt > b, .ends > span) { justify-self: start; border-radius: 6px; background: var(--sheet-card, none); box-shadow: 0 0 0 6px var(--sheet-card, transparent); }
+.nav-host > nav.lg-navbar.lg-navbar.lg-navbar :is(button, a) [data-navbar-label] { --halo: light-dark(rgb(255 255 255 / .2), rgb(0 0 0 / .2)); text-shadow: 0 0 3px var(--halo), 0 0 6px var(--halo), 0 0 9px var(--halo); }
 /* On glass, grey letters are nearly as dark as the others, and a loose line gets a card like the rows have. */
 :root:not([data-look=material]) :is(.lg-sheet, .flk-info) { --soft: color-mix(in oklab, var(--ink) 82%, light-dark(#fff, #000)); --flk-soft: var(--soft); }
-:root:not([data-look=material]) .lg-sheet .pane > p:not(:empty) { padding: 11px 16px; border-radius: 18px; background: var(--sheet-card, light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .08))); }
+:root:not([data-look=material]) .lg-sheet .pane > p:not(:empty) { padding: 11px 16px; border-radius: 18px; background: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .08)); }
 .flk-info .pane { padding-top: 8px; }
 /* Room for the piece of the picture that shows through the edge. */
 @media (max-width: 899px) { .flk-info .pane { padding-top: var(--sheet-top, 8px); } } .flk-info .pane .second { background: light-dark(#fff, rgb(255 255 255 / .1)); }
@@ -160,7 +158,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--raised); } }
 
 /* Appearance */
-.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .looks button { text-align: center; font-weight: 600; font-size: 15px; border-radius: 22px; padding: 6px 6px 10px; background: var(--sheet-card, none); box-shadow: inset 0 0 0 1.5px var(--line); } .looks button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--accent); }
+.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .looks button { text-align: center; font-weight: 600; font-size: 15px; border-radius: 22px; padding: 6px 6px 10px; box-shadow: inset 0 0 0 1.5px var(--line); } .looks button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--accent); }
 .looks .mini { height: 104px; border-radius: 17px; margin-bottom: 8px; overflow: hidden; position: relative; background: url(photos/coast-04-s.webp) center/cover; }
 .looks .mini.g::after { content: ''; position: absolute; left: 14%; right: 14%; bottom: 10px; height: 26px; border-radius: 13px; background: rgb(255 255 255 / .38); backdrop-filter: blur(5px) saturate(1.6); -webkit-backdrop-filter: blur(5px) saturate(1.6); box-shadow: inset 0 0 0 .5px #fff, inset 0 1px 1px #fff; }
 .looks .mini.m { background: #d9f0ee; } .looks .mini.m::before { content: ''; position: absolute; width: 62px; height: 62px; left: 14px; top: 12px; background: url(photos/coast-04-s.webp) center/cover; clip-path: var(--shape-cookie); } .looks .mini.m::after { content: ''; position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; border-radius: 15px; background: #006a6d; box-shadow: 0 -52px 0 -6px #fdeeb2; }

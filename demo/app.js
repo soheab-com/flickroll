@@ -22,7 +22,7 @@ import { mountGate } from '../src/locks/index.js';
 import { accessSheet, lockSheet, secret } from './access.js';
 import { addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, store, there } from './data.js';
 import { who } from './locks.js';
-import { change, isDark, look, onLook, palettes, schemeVars, sheetLook, spring, usePhoto } from './look.js';
+import { BENDS, change, isDark, look, onLook, palettes, schemeVars, sheetLook, spring, usePhoto } from './look.js';
 import { pages } from './pages.js';
 import { el, esc, fitTitle, icon, toast, wide } from './ui.js';
 import { onlyPictures, pickFiles, uploadSheet } from './upload.js';
@@ -65,7 +65,14 @@ function detailsGlass() {
       edge?.hide();
       still = setTimeout(() => {
         if (edge) edge.refresh();
-        else edge = bendEdge(panel, { text: look.bendText });
+        else
+          edge = bendEdge(panel, {
+            style: BENDS[look.effect],
+            blur: sheetLook().blur,
+            // No deeper than the bit of picture under it, or that would bend out of sight.
+            depth: 56,
+            text: look.bendText,
+          });
       }, 90);
     },
   };
@@ -184,7 +191,7 @@ function sheetGlass() {
     background: face,
     rim: !material,
     // Its edge bends the page behind it, like the bar does.
-    refraction: material ? false : 'rim',
+    refraction: material ? false : BENDS[look.effect],
     refractionText: look.bendText,
     blur,
     colors: { accent: 'var(--accent)', text: 'var(--ink)' },
@@ -300,7 +307,14 @@ function lookSheet() {
               ['vibrant', 'Vibrant'],
               ['expressive', 'Expressive'],
             ])}</div><div class="opt"><b>Letter roundness</b><input type="range" min="0" max="100" value="${look.round}" data-range="round" aria-label="Letter roundness"></div><div class="list"><label class="row"><span class="grow">Shaped album covers<small>Cookies, clovers and suns</small></span><input class="switch" type="checkbox" switch role="switch" ${look.shapes ? 'checked' : ''} data-check="shapes"></label></div>`
-          : `<div class="opt"><b>Glass</b><input type="range" min="0" max="100" value="${look.clarity}" data-range="clarity" aria-label="Glass tint"><div class="ends"><span>Clear</span><span>Tinted</span></div></div><div class="list"><label class="row"><span class="grow">Clear glass<small>Sheets and the bottom bar as clear as their edge, without frost</small></span><input class="switch" type="checkbox" switch role="switch" ${look.clearGlass ? 'checked' : ''} data-check="clearGlass"></label>${look.edges === 'plain' ? '' : `<label class="row"><span class="grow">Bend text<small>Words curve into the edge of sheets too</small></span><input class="switch" type="checkbox" switch role="switch" ${look.bendText ? 'checked' : ''} data-check="bendText"></label>`}</div>`
+          : `<div class="opt"><b>Glass</b><input type="range" min="0" max="100" value="${look.clarity}" data-range="clarity" aria-label="Glass tint"><div class="ends"><span>Clear</span><span>Tinted</span></div></div><div class="opt"><b>Glass effect</b>${seg(
+              'effect',
+              [
+                ['sharp', 'Sharp edge'],
+                ['soft', 'Soft edge'],
+                ['full', 'Full bend'],
+              ],
+            )}</div>${look.effect !== 'sharp' || look.edges === 'plain' ? '' : `<div class="list"><label class="row"><span class="grow">Bend text<small>Words curve into the edge of sheets too</small></span><input class="switch" type="checkbox" switch role="switch" ${look.bendText ? 'checked' : ''} data-check="bendText"></label></div>`}`
       }
       <div class="opt"><b>${m ? 'Status bar while scrolling' : 'Status bar and sheets'}</b>${seg('edges', [
         ['blur', 'Blur'],
@@ -377,10 +391,14 @@ const bulk = [
 ];
 /** The same slider as all other glass. */
 const barGlass = () => ({
-  // Without frost the page stays sharp under it, so it gets a little more tint, as the sheets do.
-  transparency: Math.round((82 - look.clarity * 0.74) * (look.clearGlass ? 0.75 : 1)),
+  transparency: Math.round(82 - look.clarity * 0.74),
   background: 'var(--glass-face)',
-  glass: { blur: look.clearGlass ? 0 : 3 + look.clarity * 0.2 },
+  glass: {
+    blur: 3 + look.clarity * 0.2,
+    // The same three effects as on the sheets.
+    frostedRim: look.effect !== 'sharp',
+    bend: look.effect === 'full' ? 2 : 1,
+  },
 });
 function bottomBar(current, on) {
   const host = el('<div class="nav-host"></div>');

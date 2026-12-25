@@ -36,7 +36,9 @@ async function hold(page: Page, index: number, choice: string) {
   const finger = await touch(page);
   const tile = page.locator(`.flk-tile[data-index="${index}"]`);
   await expect(tile).toBeVisible();
-  const box = (await tile.boundingBox())!;
+  // The grid may just be drawing itself again.
+  let box = await tile.boundingBox();
+  while (!box) box = await tile.boundingBox();
   const from = [box.x + box.width / 2, box.y + box.height / 2] as const;
   await finger.down(from);
   await page.waitForTimeout(700);
@@ -605,13 +607,13 @@ test('where a browser bends copies, the pictures under the bar have one right on
   await start(page, 'glass');
   await page.goto(at('#/manage'));
   await expect(page.locator('.flk-tile').first()).toBeVisible();
-  await expect(page.locator('.lg-navbar__refraction-frame').first().locator('img').first()).toBeAttached();
+  await expect(page.locator('.lg-navbar__refraction-frost').first().locator('img').first()).toBeAttached();
   for (const y of [170, 700, 760, 240]) {
     const missing = await page.evaluate(async (y) => {
       scrollTo(0, y);
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const bar = document.querySelector('.nav-host nav')!.getBoundingClientRect();
-      const copies = [...document.querySelector('.lg-navbar__refraction-frame')!.children].map((copy) =>
+      const copies = [...document.querySelector('.lg-navbar__refraction-frost')!.children].map((copy) =>
         copy.getBoundingClientRect(),
       );
       return [...document.querySelectorAll('.flk-grid .flk-tile')]

@@ -271,9 +271,10 @@ export const store = {
     { icon: 'upload', text: '14 files were uploaded', at: ago(50) },
     { icon: 'lock', text: 'After dark was locked', at: ago(75) },
   ],
-  prefs: { confirm: true, dates: true, details: true },
   ...kept('store'),
 };
+// Someone who was here before may not have the newer ones yet.
+store.prefs = { confirm: true, dates: true, details: true, zoomIn: true, zoomOut: true, ...store.prefs };
 export const save = () => keep('store', store);
 export function log(icon, text) {
   store.log = [{ icon, text, at: Date.now() }, ...store.log].slice(0, 40);

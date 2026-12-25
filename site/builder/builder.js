@@ -109,6 +109,7 @@ function build() {
     openViewer(grid, {
       index,
       look,
+      zoomToClose: c.zoomToClose,
       float: c.float,
       ...spring,
       ...(c.info && {
@@ -172,6 +173,7 @@ function build() {
     step: c.step,
     gap: c.gap,
     dates: c.dates,
+    zoomToOpen: c.zoomToOpen,
     selectable: c.selectable,
     ...spring,
     ...(c.menu && {

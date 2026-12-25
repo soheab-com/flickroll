@@ -68,6 +68,7 @@ export interface Viewer {
 export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOptions<T>): Viewer {
   let items = grid.items;
   const material = options.look === 'material';
+  const shrinks = options.zoomToClose !== false;
   const spring: SpringOptions =
     options.spring ?? (material ? { response: 0.32, dampingRatio: 0.8 } : { response: 0.36 });
   const away = new AbortController();
@@ -222,7 +223,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     const element = make('div', 'flk-slide');
     if (item.document) {
       const view = item.document(options.look ?? 'glass');
-      view.squeeze = squeeze;
+      if (shrinks) view.squeeze = squeeze;
       element.classList.add('flk-reading');
       element.append(view.element);
       return { element, player: null, document: view };
@@ -617,13 +618,13 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       s,
       x: ox + now.x - from.x - (ox - v.x) * k,
       y: oy + now.y - from.y - (oy - v.y) * k,
-      o: seen(s),
+      o: shrinks ? seen(s) : 1,
     });
-    root.classList.toggle('flk-moving', s < 0.97);
+    root.classList.toggle('flk-moving', shrinks && s < 0.97);
   }
   /** Whether letting go of something this small, at this speed, puts it back in the grid. */
   const leaves = (s: number, sizes: ReturnType<typeof createTracker>) =>
-    s < 1 && s + (sizes.speed().x / 1000) * 0.12 < LEAVE;
+    shrinks && s < 1 && s + (sizes.speed().x / 1000) * 0.12 < LEAVE;
   /** The fingers that make a file smaller than it usually is. */
   let squeezing: { v: ReturnType<typeof grab>; from: Point; sizes: ReturnType<typeof createTracker> } | null = null;
   function squeeze(scale: number | null, at?: Point) {
@@ -735,11 +736,12 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       if (g.axis === 'pinch') {
         const raw = (v.s * spread()) / g.spread;
         // Smaller than the screen it stays in the fingers, on its way back to the grid.
-        const s = raw > MAX_ZOOM ? MAX_ZOOM + rubberBand(raw - MAX_ZOOM, MAX_ZOOM) : soften(raw, 0.3, MAX_ZOOM, 0.3);
+        const least = shrinks ? 0.3 : 1;
+        const s = raw > MAX_ZOOM ? MAX_ZOOM + rubberBand(raw - MAX_ZOOM, MAX_ZOOM) : soften(raw, least, MAX_ZOOM, 0.3);
         stretch(v, g, c, s);
         g.sizes.add(s * 1000, 0);
         // The end of the zoom, or small enough to go back.
-        turn(raw > MAX_ZOOM || s < LEAVE);
+        turn(raw > MAX_ZOOM || (shrinks && s < LEAVE));
       } else if (g.axis === 'pan') {
         const limit = reach(v.s);
         move.set({ ...v, x: soften(v.x + dx, -limit.x, limit.x, W), y: soften(v.y + dy, -limit.y, limit.y, H) });
@@ -950,7 +952,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       const { s } = move.now;
       // Zooming out of a whole picture leads back to the grid, once the wheel or the trackpad stops.
       const smaller = s * Math.exp(-clamp(event.deltaY, -40, 40) / 160);
-      if (event.ctrlKey && (squeezed ? smaller < 1 : s <= 1.001 && event.deltaY > 0)) {
+      if (shrinks && event.ctrlKey && (squeezed ? smaller < 1 : s <= 1.001 && event.deltaY > 0)) {
         settle();
         const to = Math.max(0.3, smaller);
         root.classList.add('flk-moving');

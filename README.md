@@ -32,7 +32,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 ## What it does
 
 **Grid**
-- Pinch, or Ctrl and the wheel: pictures follow your fingers and blend into the next size. Zoom in until one picture is left and it opens. The page itself never zooms.
+- Pinch, or Ctrl and the wheel: pictures follow your fingers and blend into the next size. Zoom in until one picture is left and it opens (`zoomToOpen: false` turns that off). The page itself never zooms.
 - Squares, or whole pictures in rows.
 - Select by holding, swiping across, dragging a box, or with Shift, Ctrl and Command.
 - Holding a picture lifts it and opens your `menu`; right-clicking opens it at the pointer. You can slide on to a choice and let go there; letting go anywhere else closes it.
@@ -41,7 +41,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 **Viewer**
 - Pictures grow out of the grid and shrink back into it.
 - Swipe from anywhere on the screen, not only on the picture. Past the last one you go back.
-- Pull down to close, up for details that follow your finger, double-tap or pinch to zoom, scrub along the filmstrip. Pinch a picture or file smaller and it goes back into the grid.
+- Pull down to close, up for details that follow your finger, double-tap or pinch to zoom, scrub along the filmstrip. Pinch a picture or file smaller and it goes back into the grid (`zoomToClose: false` turns that off).
 - `remove()` lets the picture fall into the button that was pressed, opens the bin for it and goes on to the next. `confirmFrom` asks first, from the same button. A selection in the grid falls in the same way with `toss()`.
 - Every movement is a spring you can catch midway.
 

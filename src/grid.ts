@@ -398,7 +398,7 @@ export function mountGrid<T extends Photo>(host: HTMLElement, options: GridOptio
       if (scale === 1 || next < 0 || next >= steps().length) {
         p.to?.element.remove();
         p.to = null;
-        if (next < 0 && options.onOpen && !selecting) {
+        if (next < 0 && options.onOpen && !selecting && options.zoomToOpen !== false) {
           const box = p.from.layout.boxes[p.index]!;
           p.full = Math.max(1.5, Math.min(width / box.w, viewport() / box.h));
           const ready = Math.log(scale) / Math.log(p.full) > ENOUGH;

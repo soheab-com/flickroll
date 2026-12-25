@@ -270,3 +270,38 @@ test('only a little past the largest size goes back to it, and nothing opens whi
   await expect(page.locator('.flk-viewer')).toHaveCount(0);
   expect((await tile.boundingBox())!.width).toBeCloseTo(size, 0);
 });
+
+test('zooming in and out can be kept from opening and closing', async ({ page }) => {
+  await page.goto('/examples/?stay&files');
+  await page.getByText('Album 2', { exact: true }).tap();
+  const finger = await touch(page);
+  await finger.down(...pair(60));
+  await finger.move(pair(60), pair(360), 20);
+  await finger.up();
+  await page.waitForTimeout(700);
+  await expect(page.locator('.flk-viewer, .flk-pinching, .flk-chosen')).toHaveCount(0);
+  const wide = await page
+    .locator('.flk-tile')
+    .first()
+    .evaluate((tile) => tile.clientWidth);
+  expect(wide).toBeLessThan(200);
+
+  const slide = page.locator('.flk-slide.flk-current');
+  const scale = () => slide.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a);
+  // A picture, and a file, which does its own pinching.
+  for (const index of [12, 0]) {
+    await page.locator(`.flk-tile[data-index="${index}"]`).tap();
+    await expect(page.locator('.flk-viewer:not(.flk-moving)')).toBeVisible();
+    await page.waitForTimeout(500);
+    await finger.down(...pair(300));
+    await finger.move(pair(300), pair(80), 14);
+    // It gives a little, so it doesn't feel stuck, and the grid stays out of sight.
+    expect(await scale()).toBeGreaterThan(0.7);
+    await expect(page.locator('.flk-veil')).toHaveCSS('opacity', '1');
+    await finger.up();
+    await page.waitForTimeout(600);
+    expect(await scale()).toBeCloseTo(1, 2);
+    await page.locator('.flk-close').tap();
+    await expect(page.locator('.flk-viewer')).toHaveCount(0);
+  }
+});

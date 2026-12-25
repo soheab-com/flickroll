@@ -112,6 +112,7 @@ export function typescript(c) {
   add('', 'function open(index: number) {', '  openViewer(grid, {', '    index,', ...look.map((line) => `    ${line}`));
   if (c.info) add('    info: describe,');
   if (c.info && c.infoOpen) add('    infoOpen: true,');
+  if (!c.zoomToClose) add('    zoomToClose: false,');
   if (c.float) add('    float: true,');
   add(...spring.map((line) => `    ${line}`));
   const actions = [];
@@ -179,6 +180,7 @@ export function typescript(c) {
   if (c.remember) add('  ...(place && { step: place.step, shape: place.shape }),');
   if (c.gap !== normal) add(`  gap: ${c.gap},`);
   if (c.dates) add('  dates: true,');
+  if (!c.zoomToOpen) add('  zoomToOpen: false,');
   if (c.selectable) add('  selectable: true,');
   add(...spring.map((line) => `  ${line}`));
   if (c.menu) {

@@ -666,6 +666,7 @@ function managePage(kind) {
       },
       menu: (f) => menu([f]),
       infoOpen: store.prefs.details,
+      zoomToClose: store.prefs.zoomOut,
       float: true,
       onCapture: (blob, f) => {
         const a = document.createElement('a');
@@ -729,6 +730,7 @@ function managePage(kind) {
     items: header.items,
     ...(place && { step: place.step, shape: place.shape }),
     dates: store.prefs.dates && { locale: 'en-GB' },
+    zoomToOpen: store.prefs.zoomIn,
     selectable: true,
     menu,
     label: 'Files',

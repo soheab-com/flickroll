@@ -82,6 +82,11 @@ export interface GridOptions<T extends Photo> {
    * items are in order of `date`.
    */
   dates?: boolean | { locale?: string };
+  /**
+   * Keep zooming in at the largest size until one picture is left, which then opens. False stops at the largest size.
+   * Default true.
+   */
+  zoomToOpen?: boolean;
   spring?: SpringOptions;
   onOpen?: (index: number, item: T) => void;
   onSelect?: (state: { selecting: boolean; items: T[] }) => void;
@@ -128,6 +133,11 @@ export interface ViewerOptions<T extends Photo> {
   /** Show the details beside the picture from the start on wide screens. */
   infoOpen?: boolean;
   actions?: readonly ViewerAction<T>[];
+  /**
+   * Pinch a picture or file smaller to put it back in the grid. False springs back to the whole picture instead.
+   * Default true.
+   */
+  zoomToClose?: boolean;
   /** What holding the picture or right-clicking it offers. Files keep the browser's own menu, for copying text. */
   menu?: (item: T) => MenuSection[];
   spring?: SpringOptions;

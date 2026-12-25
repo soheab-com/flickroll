@@ -168,6 +168,7 @@ function album(number: number, back = false) {
       instant,
       onIndex: (_, item) => keeper.opened(item.id),
       onClose: () => keeper.opened(null),
+      zoomToClose: !query.has('stay'),
       look,
       ...(query.has('menu') && {
         menu: (item: Photo) => [
@@ -223,6 +224,7 @@ function album(number: number, back = false) {
     ...(place && { step: place.step, shape: place.shape }),
     look,
     selectable: true,
+    zoomToOpen: !query.has('stay'),
     ...(query.has('menu') && {
       menu: (chosen: Photo[], tile: HTMLElement) => [
         {

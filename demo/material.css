@@ -62,4 +62,5 @@
 }
 @media (prefers-reduced-motion: reduce) { :root[data-look=material] .meter i::before { animation: none; } }
 
-@media (max-width: 899px) { :root[data-look=material] .flk-header .flk-round[aria-label=Upload] { display: none; } }
+/* On a phone it's in the bar at the bottom, in both looks. */
+@media (max-width: 899px) { .flk-header .flk-round[aria-label=Upload] { display: none; } }

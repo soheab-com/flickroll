@@ -341,14 +341,36 @@ test('a reload puts back the picture and the sheet on it, right where they were'
   await expect(page.locator('.lg-sheet')).toHaveCount(0);
 });
 
-test('a picture can be added, and is there', async ({ page }) => {
-  await start(page, 'material');
-  await page.goto(at('#/manage'));
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('.dock').getByRole('button', { name: 'Upload' }).tap();
-  await (await chooser).setFiles('site/icon-180.png');
-  await expect(page.locator('.flk-header p')).toHaveText('55 items');
-});
+for (const look of ['material', 'glass'] as const)
+  test(`${look}: pictures are added after a look at them, with their options`, async ({ page }) => {
+    await start(page, look, true);
+    await page.goto(at('#/manage'));
+    const count = page.locator('.flk-header p');
+    const pick = async (files: string[]) => {
+      const chooser = page.waitForEvent('filechooser');
+      await page.locator('.nav-host').getByRole('button', { name: 'Upload' }).tap();
+      await (await chooser).setFiles(files);
+      await page.waitForTimeout(600);
+    };
+    await pick(['site/icon-180.png', 'site/social.jpg']);
+    await expect(page.getByRole('heading', { name: 'Add 2 pictures' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.lg-sheet')).toHaveCount(0);
+    await expect(count).toHaveText('54 items');
+
+    await pick(['site/icon-180.png', 'site/social.jpg']);
+    await page.getByRole('button', { name: 'Leave out social.jpg' }).tap();
+    await page.getByLabel('Name', { exact: true }).fill('<b>Icon</b>');
+    await page.getByRole('button', { name: 'Leaf season' }).tap();
+    await page.getByRole('dialog').getByRole('button', { name: 'Locked' }).tap();
+    await page.getByRole('switch', { name: 'My own devices' }).tap();
+    await expect(page.locator('.outcome')).toHaveText('Asks for: Own devices.');
+    await page.getByRole('button', { name: 'Add 1 picture' }).tap();
+    await expect(count).toHaveText('55 items');
+    const tile = page.locator('.flk-tile[data-index="0"]');
+    await expect(tile).toHaveAttribute('aria-label', '<b>Icon</b>.png');
+    await expect(tile.locator('.flk-badge')).toHaveCount(1);
+  });
 
 test('a lock with a name is used for several files, and changes everywhere at once', async ({ page }) => {
   await start(page, 'material');
@@ -432,4 +454,32 @@ test('downloads can be turned off for a file', async ({ page }) => {
   await expect(button).toBeHidden();
   await page.goto(at('#/open/coast-02'));
   await expect(button).toBeVisible();
+});
+
+test('an album can be made while adding, and gets the cover you choose', async ({ page }) => {
+  await start(page, 'glass', true);
+  await page.goto(at('#/manage'));
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.nav-host').getByRole('button', { name: 'Upload' }).tap();
+  await (await chooser).setFiles(['site/icon-180.png', 'site/social.jpg']);
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: 'New album' }).tap();
+  // Without a name nothing happens yet.
+  await page.getByRole('button', { name: 'Add 2 pictures' }).tap();
+  await expect(page.getByLabel('Name of the new album')).toBeFocused();
+  await page.getByLabel('Name of the new album').fill('<u>Brand</u>');
+  await page.getByRole('button', { name: 'Add 2 pictures' }).tap();
+  await expect(page.locator('.flk-header p')).toHaveText('56 items');
+  await page.goto(at('#/manage/album/coast'));
+  await expect(page.locator('.flk-header h1')).toHaveText('Down the coast');
+  const cover = async () => {
+    await page.goto(at('#/manage/collections'));
+    await expect(page.getByRole('link', { name: '<u>Brand</u> 2 files' })).toHaveCount(1);
+    return page.locator('.card img').first().getAttribute('src');
+  };
+  const before = await cover();
+  await page.goto(at('#/manage/album/coast'));
+  await hold(page, 3, 'Use as cover');
+  await expect(page.getByText('This is the cover of Down the coast now')).toBeVisible();
+  expect(await cover()).not.toBe(before);
 });

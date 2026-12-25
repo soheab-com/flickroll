@@ -35,3 +35,12 @@ body:has(.lg-sheet) #toasts { bottom: auto; top: calc(var(--top) + 14px); }
 .pane .flk-lock h3 { margin: 6px 0 10px; } .pane .flk-lock > h3 { margin-bottom: -4px; }
 .gate-page { display: grid; min-height: 100svh; }
 .opt .field { width: 100%; box-sizing: border-box; }
+
+/* Adding pictures */
+.tag[aria-pressed] { padding: 0 14px; } .tag[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.picked { display: flex; gap: 10px; overflow-x: auto; margin: 0 -18px; padding: 8px 18px 2px; scrollbar-width: none; }
+.picked figure { position: relative; flex: none; width: 84px; margin: 0; } .picked :is(img, .thumb-paper) { width: 84px; height: 84px; border-radius: 16px; object-fit: cover; font-size: 15px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.picked figcaption { margin-top: 4px; font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picked figure button { position: absolute; top: -8px; right: -8px; width: 36px; height: 36px; display: grid; place-items: center; } .picked figure button .i { width: 22px; height: 22px; padding: 4px; box-sizing: border-box; border-radius: 50%; background: var(--ink); color: var(--surface); stroke-width: 3; }
+.picked .another { flex: none; width: 84px; height: 84px; display: grid; place-items: center; border-radius: 16px; border: 2px dashed color-mix(in srgb, var(--ink) 25%, transparent); color: var(--soft); }
+.tag.new { gap: 5px; } .tag.new .i { width: 16px; height: 16px; }

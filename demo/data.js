@@ -23,7 +23,9 @@ const FRIENDS = {
   ],
 };
 const now = new Date();
-const day = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 14, 12);
+/** In the afternoon, but never later than now: what someone adds comes first. */
+const day = (n) =>
+  new Date(Math.min(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 14, 12), now - 6e4 * (n + 1)));
 const views = [412, 96, 38, 1204, 7, 55, 260, 18, 0, 73, 149, 31];
 let n = 0;
 function files(album, title, from) {
@@ -62,7 +64,10 @@ const makeAlbum = (about) => ({
     return library.filter((f) => f.album === this.title && !f.gone && !f.archived);
   },
   get cover() {
-    return this.files.find((f) => !f.paper) ?? { ...EMPTY, small: EMPTY.src };
+    const chosen = store.covers[this.slug];
+    return (
+      this.files.find((f) => f.id === chosen) ?? this.files.find((f) => !f.paper) ?? { ...EMPTY, small: EMPTY.src }
+    );
   },
   get hue() {
     return hue(this.cover.c);
@@ -75,7 +80,8 @@ const makeAlbum = (about) => ({
     return this.files.filter((f) => !f.secret);
   },
   get face() {
-    return this.shown.find((f) => !f.paper && (this.locked || !f.lock)) ?? { ...EMPTY, small: EMPTY.src };
+    const fits = this.shown.filter((f) => !f.paper && (this.locked || !f.lock));
+    return fits.find((f) => f.id === store.covers[this.slug]) ?? fits[0] ?? { ...EMPTY, small: EMPTY.src };
   },
   /** `listed`, `link` or `hidden`. */
   get access() {
@@ -271,6 +277,7 @@ export const store = {
   secrets: {},
   solved: [],
   locks: [],
+  covers: {},
   links: [
     { id: 'l1', what: 'Down the coast', ends: ago(-24 * 6), opens: 12, most: 25 },
     { id: 'l2', what: 'After dark', ends: ago(-20), opens: 3, most: 5 },
@@ -340,7 +347,7 @@ export function addAlbum(title) {
   return made;
 }
 /** Pictures you add yourself. They never leave the browser, so they are gone after a reload. */
-export async function add(file) {
+export async function add(file, about = {}) {
   const src = URL.createObjectURL(file);
   const image = Object.assign(new Image(), { src });
   await image.decode();
@@ -367,6 +374,7 @@ export async function add(file) {
     fav: false,
     stars: 0,
     seen: '',
+    ...about,
   };
   library.unshift(made);
   byId.set(made.id, made);

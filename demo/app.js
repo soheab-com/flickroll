@@ -19,11 +19,12 @@ import {
 } from '../src/index.js';
 import { mountGate } from '../src/locks/index.js';
 import { accessSheet, lockSheet, secret } from './access.js';
-import { add, addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, store, there } from './data.js';
+import { addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, store, there } from './data.js';
 import { who } from './locks.js';
 import { change, isDark, look, onLook, palettes, schemeVars, spring, usePhoto } from './look.js';
 import { pages } from './pages.js';
 import { el, esc, fitTitle, icon, toast, wide } from './ui.js';
+import { pickFiles, uploadSheet } from './upload.js';
 import { mountLiquidGlassNavbar } from './vendor/navbar/index.js';
 import { mountLiquidGlassSheet } from './vendor/sheet/index.js';
 
@@ -368,7 +369,7 @@ function bottomBar(current, on) {
         )
         .join(
           '',
-        )}</div><div data-navbar-section><button type="button" data-navbar-action data-k="search" aria-label="Search">${glyph('search')}</button></div></nav>`;
+        )}</div><div data-navbar-section><button type="button" data-navbar-action data-k="search" aria-label="Search">${glyph('search')}</button><button type="button" data-navbar-action data-k="add" aria-label="Upload">${glyph('plus')}</button></div></nav>`;
       bar = mountLiquidGlassNavbar(host.firstChild, {
         position: 'bottom',
         onSelect: (b) => {
@@ -377,7 +378,8 @@ function bottomBar(current, on) {
         },
         onAction: (b) => {
           tick();
-          if (b.dataset.k) on(b.dataset.k);
+          if (b.dataset.k === 'add') upload();
+          else if (b.dataset.k) on(b.dataset.k);
           else act(b.dataset.act, b);
         },
         transparency: undefined,
@@ -454,23 +456,18 @@ function bottomBar(current, on) {
     },
   };
 }
-const upload = () => {
-  // Made here and not from a template: browsers only open the picker for something that belongs to the page.
-  const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true });
-  i.onchange = async () => {
-    const done = (await Promise.allSettled([...i.files].map(add))).filter(
-      ({ status }) => status === 'fulfilled',
-    ).length;
-    if (!done) return toast('Those are not pictures this browser can show');
-    log('upload', `${done === 1 ? 'A picture was' : `${done} pictures were`} added`);
-    toast(
-      `${done === 1 ? 'Added' : `${done} added`}. ${done === 1 ? 'It stays' : 'They stay'} in this browser until you reload`,
-    );
-    if (state.changed) state.changed();
-    else location.hash = '#/manage';
-  };
-  i.click();
-};
+/** Nothing is added before the button in the sheet. */
+const upload = () =>
+  pickFiles((files) =>
+    uploadSheet(files, {
+      sheet,
+      album: albums.find((a) => location.hash === `#/manage/album/${a.slug}`)?.title,
+      done() {
+        if (state.changed) state.changed();
+        else location.hash = '#/manage';
+      },
+    }),
+  );
 
 export const amount = (list) => {
   const mb = list.reduce((sum, f) => sum + bytes(f), 0) / 1024 ** 2;
@@ -545,6 +542,9 @@ function managePage(kind) {
           { label: 'Add to album', icon: icon('folder'), ...quiet, pick: () => actions.album(list) },
           { label: 'Access', icon: icon('lock'), ...quiet, pick: () => actions.lock(list) },
           { label: 'Archive', icon: icon('archive'), ...quiet, pick: () => actions.archive(list) },
+          ...(album && n === 1 && !list[0].paper
+            ? [{ label: 'Use as cover', icon: icon('image'), ...quiet, pick: () => actions.cover(list[0]) }]
+            : []),
           { label: 'Copy link', icon: icon('link'), ...quiet, pick: () => copyLinks(list) },
           { label: 'Download', icon: icon('download'), ...quiet, pick: () => download(list) },
         ],
@@ -588,6 +588,17 @@ function managePage(kind) {
     album: (f) => albumSheet([f].flat(), leave),
     lock: (f) => access([f].flat(), leave),
     download: (f) => download([f].flat()),
+    cover(f) {
+      const before = store.covers[album.slug];
+      const set = (id) => {
+        store.covers = { ...store.covers, [album.slug]: id };
+        save();
+        const side = document.querySelector('.side-link[aria-current=page] .thumb');
+        if (side) side.src = album.cover.small;
+      };
+      set(f.id);
+      toast(`This is the cover of ${album.title} now`, () => set(before));
+    },
     /** Out of the library and albums. Its own link keeps working. */
     archive(list) {
       for (const x of list) mark(x, { archived: Date.now() });

@@ -136,6 +136,11 @@ export function tick(kind: Tick = 'light'): boolean {
   flip.style.cssText = 'position:absolute;opacity:0;pointer-events:none';
   // Flipping it is a click too, and that one isn't meant for the button.
   flip.addEventListener('click', (event) => event.stopPropagation());
+  // A label hands the focus to its input, after the button may have put it in a field. Give it straight back.
+  flip.addEventListener('focus', ({ relatedTarget }) => {
+    if (relatedTarget instanceof HTMLElement) relatedTarget.focus({ preventScroll: true });
+    else flip.blur();
+  });
   label.append(flip);
   return true;
 }

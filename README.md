@@ -71,6 +71,7 @@ const grid = mountGrid(document.querySelector('#photos')!, {
 
 **On a phone**
 - `tick()` gives a small tick under the finger, and Flickroll uses it for its own buttons. On Android it also ticks while selecting, scrubbing and pinching. iPhones allow one tick per tap or as the finger lets go, and ticks along something that doesn't scroll, like the scrubber or an open picture. In a grid they can't tick while the finger is down, because that keeps the page from scrolling. How it works there isn't official and can stop with an update; the ideas come from [ios-haptics](https://github.com/tijnjh/ios-haptics) and [vibration](https://github.com/ilyassesalama/vibration), both MIT. `setHaptics(false)` turns it off.
+- `watchUnder` tells which pictures lie under a floating bar and makes light copies of them, for glass that bends in Safari. It fits the `refractionSources` and `refractionCopy` of [Liquid Glass Navbar](https://github.com/soheab-com/liquid-glass-navbar).
 - `edges` decides what the status bar shows while pictures scroll under it: blurred pictures, their colour, or nothing. Safari ignores `theme-color`, so this works through what touches the edge of the page. `edgeColor()` reads the colour of a picture's edge, for a page that starts with one.
 
 **Remembering**

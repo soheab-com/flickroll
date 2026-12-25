@@ -24,4 +24,5 @@ export { type DateRange, matchesQuery, type Query, readQuery, type SizeLimit } f
 export { createSprings, reducedMotion, rubberBand, type SpringOptions, springEasing } from './spring.js';
 export { toss } from './toss.js';
 export type { DocumentView, GridOptions, Look, Photo, Shape, ViewerAction, ViewerOptions } from './types.js';
+export { type Under, watchUnder } from './under.js';
 export { openViewer, type Viewer } from './viewer.js';

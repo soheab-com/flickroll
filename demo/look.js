@@ -38,7 +38,7 @@ export const look = {
   shapes: true,
   edges: 'blur',
   bendText: false,
-  clearSheets: false,
+  clearGlass: false,
   haptics: true,
 };
 try {
@@ -62,8 +62,8 @@ const WELL = 'light-dark(rgb(222 225 229 / .86), rgb(48 48 54 / .8))';
 export function sheetLook() {
   if (look.look === 'material') return { face: 'var(--m-surface-container-low)', clear: 0, blur: 0 };
   // Without frost the picture behind stays sharp, so a little more tint keeps words apart from it.
-  const clear = Math.round((82 - look.clarity * 0.74) * (look.clearSheets ? 0.75 : 1));
-  const blur = look.clearSheets ? 0 : Math.round(12 + look.clarity * 0.14);
+  const clear = Math.round((82 - look.clarity * 0.74) * (look.clearGlass ? 0.75 : 1));
+  const blur = look.clearGlass ? 0 : Math.round(12 + look.clarity * 0.14);
   if (look.edges === 'plain') return { face: 'var(--raised)', clear: 0, blur: 0 };
   if (look.edges === 'color')
     return {
@@ -165,7 +165,9 @@ export function apply() {
   set['--sheet-face'] = face;
   set['--sheet-fill'] = `${100 - clear}%`;
   set['--sheet-blur'] = `${blur}px`;
+  set['--sheet-top'] = clear ? '34px' : '8px';
   set['--lg-sheet-saturation'] = blur ? 1.7 : 1;
+  set['--bar-halo'] = look.clearGlass ? 'var(--glass-face)' : 'light-dark(rgb(255 255 255 / .2), rgb(0 0 0 / .2))';
   const solid = clear && !blur;
   for (const [name, value] of Object.entries({ '--sheet-card': CARD, '--sheet-well': WELL, '--sheet-nudge': '6px' }))
     if (solid) set[name] = value;

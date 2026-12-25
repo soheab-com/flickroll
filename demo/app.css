@@ -146,12 +146,16 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 :root:not([data-look=material]) .flk-info { -webkit-backdrop-filter: blur(var(--sheet-blur, 0)) saturate(var(--lg-sheet-saturation, 1.7)); backdrop-filter: blur(var(--sheet-blur, 0)) saturate(var(--lg-sheet-saturation, 1.7)); box-shadow: inset 0 0 0 .5px var(--rim), inset 0 1px 1px var(--rim), 0 -4px 24px rgb(0 0 0 / .1); }
 :root:not([data-look=material]) .flk-info::after { top: 100%; }
 .flk-info { --lg-sheet-bend-tint: var(--flk-panel); } .flk-info > :is(.flk-grabber, .flk-info-body) { position: relative; z-index: 1; }
+/* The same for the bar: a glow behind its small words. */
+.nav-host > nav.lg-navbar.lg-navbar.lg-navbar :is(button, a) [data-navbar-label] { text-shadow: 0 0 3px var(--bar-halo), 0 0 6px var(--bar-halo), 0 0 9px var(--bar-halo); }
 /* On clear sheets the page behind stays sharp, so headings get the backing of the rows. */
 :is(.lg-sheet, .flk-info) :is(.pane > h2, .pane h3, .opt > b, .ends > span) { justify-self: start; border-radius: 6px; background: var(--sheet-card, none); box-shadow: 0 0 0 6px var(--sheet-card, transparent); }
 /* On glass, grey letters are nearly as dark as the others, and a loose line gets a card like the rows have. */
 :root:not([data-look=material]) :is(.lg-sheet, .flk-info) { --soft: color-mix(in oklab, var(--ink) 82%, light-dark(#fff, #000)); --flk-soft: var(--soft); }
 :root:not([data-look=material]) .lg-sheet .pane > p:not(:empty) { padding: 11px 16px; border-radius: 18px; background: var(--sheet-card, light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .08))); }
-.flk-info .pane { padding-top: 8px; } .flk-info .pane .second { background: light-dark(#fff, rgb(255 255 255 / .1)); }
+.flk-info .pane { padding-top: 8px; }
+/* Room for the piece of the picture that shows through the edge. */
+@media (max-width: 899px) { .flk-info .pane { padding-top: var(--sheet-top, 8px); } } .flk-info .pane .second { background: light-dark(#fff, rgb(255 255 255 / .1)); }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; } }
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--raised); } }
 

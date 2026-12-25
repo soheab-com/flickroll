@@ -166,6 +166,9 @@
     --_lg-r3: light-dark(rgb(0 0 0 / .08), rgb(0 0 0 / .1));
   }
 }
+/* Sampled light needs no view of the surroundings, so it's painted in the glass's own box. Firefox doesn't round a mask
+   at the inner edge of a border, which would let the light out into the corners. */
+.lg-navbar--own-blur .lg-navbar__rim::after { inset: 0; border: 0; border-radius: inherit; }
 .lg-navbar--reduced .lg-navbar__rim::after { display: none; }
 @media (prefers-reduced-transparency: reduce) { .lg-navbar__rim::after { display: none; } }
 .lg-navbar--enabled:not(.lg-navbar--sectioned)::after,

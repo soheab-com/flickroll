@@ -355,7 +355,7 @@ for (const look of ['material', 'glass'] as const)
       await page.waitForTimeout(600);
     };
     await pick(['site/icon-180.png', 'site/social.jpg']);
-    await expect(page.getByRole('heading', { name: 'Add 2 pictures' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Upload 2 pictures/ })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.lg-sheet')).toHaveCount(0);
     await expect(count).toHaveText('54 items');
@@ -367,7 +367,7 @@ for (const look of ['material', 'glass'] as const)
     await page.getByRole('dialog').getByRole('button', { name: 'Locked' }).tap();
     await page.getByRole('switch', { name: 'My own devices' }).tap();
     await expect(page.locator('.outcome')).toHaveText('Asks for: Own devices.');
-    await page.getByRole('button', { name: 'Add 1 picture' }).tap();
+    await page.getByRole('button', { name: /^Upload 1 picture/ }).tap();
     await expect(count).toHaveText('55 items');
     const tile = page.locator('.flk-tile[data-index="0"]');
     await expect(tile).toHaveAttribute('aria-label', '<b>Icon</b>.png');
@@ -491,7 +491,7 @@ test('the picker stays part of the page until the pictures are there, and droppi
   const picker = await chooser;
   await expect(input).toHaveCount(1);
   await picker.setFiles(['site/icon-180.png']);
-  await expect(page.getByRole('heading', { name: 'Add 1 picture' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Upload 1 picture/ })).toBeVisible();
   await expect(input).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('.lg-sheet')).toHaveCount(0);
@@ -508,7 +508,7 @@ test('the picker stays part of the page until the pictures are there, and droppi
   await drop('notes.txt', 'text/plain');
   await expect(page.getByText('Only pictures can be added here')).toBeVisible();
   await drop('sea.png', 'image/png');
-  await expect(page.getByRole('heading', { name: 'Add 1 picture' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Upload 1 picture/ })).toBeVisible();
 });
 
 test('an album can be made while adding, and gets the cover you choose', async ({ page }) => {
@@ -520,10 +520,10 @@ test('an album can be made while adding, and gets the cover you choose', async (
   await page.waitForTimeout(600);
   await page.getByRole('button', { name: 'New album' }).tap();
   // Without a name nothing happens yet.
-  await page.getByRole('button', { name: 'Add 2 pictures' }).tap();
+  await page.getByRole('button', { name: /^Upload 2 pictures/ }).tap();
   await expect(page.getByLabel('Name of the new album')).toBeFocused();
   await page.getByLabel('Name of the new album').fill('<u>Brand</u>');
-  await page.getByRole('button', { name: 'Add 2 pictures' }).tap();
+  await page.getByRole('button', { name: /^Upload 2 pictures/ }).tap();
   await expect(page.locator('.flk-header p')).toHaveText('56 items');
   await page.goto(at('#/manage/album/coast'));
   await expect(page.locator('.flk-header h1')).toHaveText('Down the coast');

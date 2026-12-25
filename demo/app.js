@@ -24,7 +24,7 @@ import { who } from './locks.js';
 import { change, isDark, look, onLook, palettes, schemeVars, spring, usePhoto } from './look.js';
 import { pages } from './pages.js';
 import { el, esc, fitTitle, icon, toast, wide } from './ui.js';
-import { pickFiles, uploadSheet } from './upload.js';
+import { onlyPictures, pickFiles, uploadSheet } from './upload.js';
 import { mountLiquidGlassNavbar } from './vendor/navbar/index.js';
 import { mountLiquidGlassSheet } from './vendor/sheet/index.js';
 
@@ -478,9 +478,7 @@ addEventListener('drop', (e) => {
   if (!dropping(e)) return;
   e.preventDefault();
   document.body.classList.remove('dropping');
-  const files = [...e.dataTransfer.files].filter(({ type }) => type.startsWith('image/'));
-  if (files.length) askUpload(files);
-  else toast('Only pictures can be added here');
+  onlyPictures([...e.dataTransfer.files], askUpload);
 });
 
 export const amount = (list) => {

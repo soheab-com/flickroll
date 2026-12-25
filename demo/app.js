@@ -22,7 +22,7 @@ import { mountGate } from '../src/locks/index.js';
 import { accessSheet, lockSheet, secret } from './access.js';
 import { addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, store, there } from './data.js';
 import { who } from './locks.js';
-import { change, isDark, look, onLook, palettes, schemeVars, spring, usePhoto } from './look.js';
+import { change, isDark, look, onLook, palettes, schemeVars, sheetLook, spring, usePhoto } from './look.js';
 import { pages } from './pages.js';
 import { el, esc, fitTitle, icon, toast, wide } from './ui.js';
 import { onlyPictures, pickFiles, uploadSheet } from './upload.js';
@@ -151,17 +151,19 @@ addEventListener('pagehide', keepOpen);
 document.addEventListener('visibilitychange', () => document.hidden && keepOpen());
 const ids = (files) => files.map((f) => f.id);
 const sheets = new Set();
-/** The same slider as all other glass. The sheet keeps more tint by itself where text would get hard to read. */
+/** The same for every sheet. It keeps more tint by itself where text would get hard to read. */
 function sheetGlass() {
   const material = look.look === 'material';
+  const { face, clear, blur } = sheetLook();
   return {
     theme: isDark() ? 'dark' : 'light',
-    transparency: material ? 0 : Math.round(82 - look.clarity * 0.74),
-    background: material ? 'var(--m-surface-container-low)' : 'var(--glass-face)',
+    transparency: clear,
+    background: face,
     rim: !material,
     // Its edge bends the page behind it, like the bar does.
     refraction: material ? false : 'rim',
-    blur: material ? 0 : Math.round(12 + look.clarity * 0.14),
+    refractionText: look.bendText,
+    blur,
     colors: { accent: 'var(--accent)', text: 'var(--ink)' },
   };
 }
@@ -275,9 +277,9 @@ function lookSheet() {
               ['vibrant', 'Vibrant'],
               ['expressive', 'Expressive'],
             ])}</div><div class="opt"><b>Letter roundness</b><input type="range" min="0" max="100" value="${look.round}" data-range="round" aria-label="Letter roundness"></div><div class="list"><label class="row"><span class="grow">Shaped album covers<small>Cookies, clovers and suns</small></span><input class="switch" type="checkbox" switch role="switch" ${look.shapes ? 'checked' : ''} data-check="shapes"></label></div>`
-          : `<div class="opt"><b>Glass</b><input type="range" min="0" max="100" value="${look.clarity}" data-range="clarity" aria-label="Glass tint"><div class="ends"><span>Clear</span><span>Tinted</span></div></div>`
+          : `<div class="opt"><b>Glass</b><input type="range" min="0" max="100" value="${look.clarity}" data-range="clarity" aria-label="Glass tint"><div class="ends"><span>Clear</span><span>Tinted</span></div></div><div class="list"><label class="row"><span class="grow">Bend text<small>Words curve into the edge of sheets too</small></span><input class="switch" type="checkbox" switch role="switch" ${look.bendText ? 'checked' : ''} data-check="bendText"></label></div>`
       }
-      <div class="opt"><b>Status bar while scrolling</b>${seg('edges', [
+      <div class="opt"><b>${m ? 'Status bar while scrolling' : 'Status bar and sheets'}</b>${seg('edges', [
         ['blur', 'Blur'],
         ['color', 'Colour'],
         ['plain', 'Plain'],

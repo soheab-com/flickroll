@@ -37,6 +37,7 @@ export const look = {
   motion: 'lively',
   shapes: true,
   edges: 'blur',
+  bendText: false,
   haptics: true,
 };
 try {
@@ -53,6 +54,20 @@ export const usePhoto = (hex) => {
     apply();
   }
 };
+/** What sheets and the panel beside a picture are made of. The choice for the status bar counts for them as well. */
+export function sheetLook() {
+  if (look.look === 'material') return { face: 'var(--m-surface-container-low)', clear: 0, blur: 0 };
+  const clear = Math.round(82 - look.clarity * 0.74);
+  const blur = Math.round(12 + look.clarity * 0.14);
+  if (look.edges === 'plain') return { face: 'var(--raised)', clear: 0, blur: 0 };
+  if (look.edges === 'color')
+    return {
+      face: 'color-mix(in srgb, var(--accent) 34%, light-dark(#fff, #2b2b30))',
+      clear: Math.round(clear * 0.6),
+      blur,
+    };
+  return { face: 'var(--glass-face)', clear, blur };
+}
 export const isDark = () => (look.mode === 'system' ? dark.matches : look.mode === 'dark');
 
 /** A real spring as a CSS easing, so CSS and gestures move alike. */
@@ -141,6 +156,11 @@ export function apply() {
     '--quick': `${fast.ms}ms ${fast.easing}`,
     '--round': look.round,
   };
+  const { face, clear, blur } = sheetLook();
+  set['--sheet-face'] = face;
+  // The panel beside a picture doesn't look at what is behind it, so it keeps enough of its colour to be read.
+  set['--sheet-fill'] = `${Math.max(60, 100 - clear)}%`;
+  set['--sheet-blur'] = `${blur}px`;
   if (look.look === 'material' && !scheme) {
     // The first frame has the colours from last time. These come right after.
     void import('./vendor/material-colours.js').then((made) => {

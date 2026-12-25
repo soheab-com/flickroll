@@ -113,7 +113,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 
 
 /* Sheets */
-.pane { padding: 4px 18px 24px; display: grid; gap: 14px; } .pane h2 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; } .pane > p { color: var(--soft); font-size: 15px; } .pane .second { background: light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .1)); } .side .second { background: light-dark(#fff, rgb(255 255 255 / .1)); }
+.pane { padding: 4px 18px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } .pane h2 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; } .pane > p { color: var(--soft); font-size: 15px; } .pane .second { background: light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .1)); } .side .second { background: light-dark(#fff, rgb(255 255 255 / .1)); }
 .pane .list { margin: 0; background: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .08)); }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 9px 18px; font-size: 16px; margin: 0; } .facts dt { color: var(--soft); } .facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .switch { appearance: none; width: 60px; height: 30px; margin: 0; border-radius: 15px; background: light-dark(rgb(0 0 0 / .16), rgb(255 255 255 / .22)); position: relative; cursor: pointer; flex: none; transition: background .2s; } .switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 35px; height: 26px; border-radius: 13px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .25); transition: translate .32s linear(0, .3 14%, .72 34%, .93 56%, .99 80%, 1); } .switch:checked { background: var(--accent); } .switch:checked::before { translate: 21px 0; }
@@ -141,6 +141,10 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 /* Flickroll takes its colours from the look */
 :root { --flk-surface: var(--surface); --flk-page: var(--surface); --flk-ink: var(--ink); --flk-soft: var(--soft); --flk-raised: var(--raised); --flk-accent: var(--accent); --flk-on-accent: var(--on-accent); --flk-glass: var(--glass); --flk-blur: var(--glass-blur, 10px); --flk-rim: var(--rim); --flk-quick: var(--quick); }
 #page { min-height: 100svh; background: var(--surface); }
+/* The panel beside a picture is made of the same as the sheets. */
+:root:not([data-look=material]) { --flk-panel: color-mix(in srgb, var(--sheet-face, var(--raised)) var(--sheet-fill, 100%), transparent); }
+:root:not([data-look=material]) .flk-info { -webkit-backdrop-filter: blur(var(--sheet-blur, 0)) saturate(1.7); backdrop-filter: blur(var(--sheet-blur, 0)) saturate(1.7); box-shadow: inset 0 0 0 .5px var(--rim), inset 0 1px 1px var(--rim), 0 -4px 24px rgb(0 0 0 / .1); }
+:root:not([data-look=material]) .flk-info::after { top: 100%; }
 .flk-info .pane { padding-top: 8px; } .flk-info .pane .second { background: light-dark(#fff, rgb(255 255 255 / .1)); }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; } }
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--raised); } }

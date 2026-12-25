@@ -138,6 +138,7 @@
   .flk-preview { position: absolute; inset: 0; opacity: 0; transition: opacity .2s; }
   .flk-preview.flk-shown { opacity: 1; }
   .flk-slide .flk-play { transition: opacity .15s; }
+  .flk-tools [hidden], .flk-group:not(:has(> :not([hidden]))) { display: none; }
   .flk-moving .flk-play { opacity: 0; }
   .flk-player { pointer-events: auto; display: grid; gap: 4px; justify-self: center; width: min(560px, calc(100% - 24px)); box-sizing: border-box; padding: 9px 9px 3px; border-radius: 26px; background: var(--_glass); -webkit-backdrop-filter: blur(var(--_blur)) saturate(1.7); backdrop-filter: blur(var(--_blur)) saturate(1.7); box-shadow: inset 0 0 0 .5px var(--_rim), inset 0 1px 1px var(--_rim), 0 4px 20px rgb(0 0 0 / .12); }
   .flk-player[hidden] { display: none; }

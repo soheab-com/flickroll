@@ -415,3 +415,21 @@ test('the archive: out of the library, but its link works', async ({ page }) => 
   await expect(count).toHaveText('54 items');
   await expect(page.locator('.flk-tile[data-index="0"]')).toHaveAttribute('aria-label', name!);
 });
+
+test('downloads can be turned off for a file', async ({ page }) => {
+  await start(page, 'glass', true);
+  await page.goto(at('#/open/coast-01'));
+  const button = page.locator('.flk-tools').getByRole('button', { name: 'Download' });
+  await expect(button).toBeVisible();
+  await page.goto(at('#/manage'));
+  await hold(page, 0, 'Access');
+  await page.waitForTimeout(500);
+  await page.getByRole('switch', { name: 'Allow downloads' }).tap();
+  await page.getByRole('button', { name: 'Save' }).tap();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.goto(at('#/open/coast-01'));
+  await expect(page.locator('.flk-viewer')).toBeVisible();
+  await expect(button).toBeHidden();
+  await page.goto(at('#/open/coast-02'));
+  await expect(button).toBeVisible();
+});

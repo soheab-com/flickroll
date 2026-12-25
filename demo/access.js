@@ -21,6 +21,7 @@ export function accessSheet(files, { sheet, copy, linkTo, done, changed }) {
     <div class="list"><label class="row">${icon('link')}<span class="grow">Link only<small>Left out of albums and public pages. Opens only with its own link</small></span><input class="switch" type="checkbox" switch role="switch" aria-label="Link only"></label>
     <div class="more"><p class="own"></p><div class="pair"><button class="small" type="button">Copy link</button><button class="small" type="button">New link</button></div></div></div>
     <div class="rules"></div>
+    <div class="list"><label class="row">${icon('download')}<span class="grow">Allow downloads<small>Off hides the button. People can still make a screenshot</small></span><input class="switch" type="checkbox" switch role="switch" aria-label="Allow downloads" data-part="downloads"></label></div>
     <p class="outcome" role="status"></p>
     <button class="main" type="button">Save</button></div>`);
   box.querySelector('h2').textContent = `Who can open ${one ? first.name : `${files.length} files`}`;
@@ -30,6 +31,8 @@ export function accessSheet(files, { sheet, copy, linkTo, done, changed }) {
   const own = box.querySelector('.more');
   const link = box.querySelector('.switch');
   link.checked = draft.link;
+  const downloads = box.querySelector('[data-part=downloads]');
+  downloads.checked = files.every((f) => f.downloads !== false);
   own.querySelector('.pair').hidden = !one;
   const [copyIt, renew] = own.querySelectorAll('button');
   copyIt.onclick = () => copy(linkTo({ ...first, secret: draft.token }), 'Link copied. It works once you save');
@@ -72,13 +75,20 @@ export function accessSheet(files, { sheet, copy, linkTo, done, changed }) {
     const chosen = editor.value;
     const saved = chosen?.saved ?? null;
     const made = saved ? store.locks.find(({ id }) => id === saved) : withoutSecrets(chosen);
-    const before = files.map(({ rules, lock, saved, secret }) => ({ rules, lock, saved, secret }));
+    const before = files.map(({ rules, lock, saved, secret, downloads }) => ({
+      rules,
+      lock,
+      saved,
+      secret,
+      downloads,
+    }));
     // First of all, so it's kept however quickly someone goes on.
     for (const f of files)
       mark(f, {
         saved,
         rules: made ? { rules: made.rules, all: made.all } : null,
         lock: saved ? made.name : lockName(made),
+        downloads: downloads.checked,
         secret: draft.link ? (one ? draft.token : (f.secret ?? secret())) : null,
       });
     log(

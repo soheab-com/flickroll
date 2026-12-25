@@ -122,6 +122,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   function restate(jump = false) {
     const item = items[at];
     for (const [action, made] of buttons) {
+      if (item && action.shown) made.hidden = !action.shown(item);
       if (!action.on || !item) continue;
       const on = action.on(item);
       if (jump && on && made.getAttribute('aria-pressed') === 'false' && !reducedMotion())
@@ -995,7 +996,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
         Escape: () => (move.now.i > 0.5 ? toggleInfo(false) : close()),
         i: () => toggleInfo(),
       };
-      for (const [action, made] of buttons) if (action.key) act[action.key] = () => made.click();
+      for (const [action, made] of buttons) if (action.key && !made.hidden) act[action.key] = () => made.click();
       const player = slides.get(at)?.player;
       if (
         player &&

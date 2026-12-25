@@ -105,6 +105,8 @@ export interface ViewerAction<T extends Photo> {
   place?: 'start' | 'middle' | 'end';
   /** For something that is on or off, such as a favourite. Its icon fills when it's on. */
   on?: (item: T) => boolean;
+  /** Leave it out for some items, such as a download that isn't allowed. */
+  shown?: (item: T) => boolean;
   /** A key that does the same, such as `f` or `Delete`. */
   key?: string;
   run: (

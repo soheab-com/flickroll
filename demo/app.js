@@ -993,7 +993,14 @@ function filePage(f) {
       info: (file) => facts(file, false),
       actions: [
         { id: 'share', label: 'Share', icon: icon('share'), place: 'start', run: () => share(f) },
-        { id: 'download', label: 'Download', icon: icon('download'), place: 'end', run: () => download([f]) },
+        {
+          id: 'download',
+          label: 'Download',
+          icon: icon('download'),
+          place: 'end',
+          shown: (item) => item.downloads !== false,
+          run: () => download([f]),
+        },
       ],
     });
   };
@@ -1056,7 +1063,14 @@ function albumPage(a) {
       info: (f) => facts(f, false),
       actions: [
         { id: 'share', label: 'Share', icon: icon('share'), place: 'start', run: (f) => share(f) },
-        { id: 'download', label: 'Download', icon: icon('download'), place: 'end', run: (f) => download([f]) },
+        {
+          id: 'download',
+          label: 'Download',
+          icon: icon('download'),
+          place: 'end',
+          shown: (item) => item.downloads !== false,
+          run: (f) => download([f]),
+        },
       ],
     });
   };

@@ -150,6 +150,18 @@ addEventListener('pagehide', keepOpen);
 document.addEventListener('visibilitychange', () => document.hidden && keepOpen());
 const ids = (files) => files.map((f) => f.id);
 const sheets = new Set();
+/** The same slider as all other glass. The sheet keeps more tint by itself where text would get hard to read. */
+function sheetGlass() {
+  const material = look.look === 'material';
+  return {
+    theme: isDark() ? 'dark' : 'light',
+    transparency: material ? 0 : Math.round(82 - look.clarity * 0.74),
+    background: material ? 'var(--m-surface-container-low)' : 'var(--glass-face)',
+    rim: !material,
+    blur: material ? 0 : Math.round(12 + look.clarity * 0.14),
+    colors: { accent: 'var(--accent)', text: 'var(--ink)' },
+  };
+}
 function sheet(label, content, detents = ['fit'], about = null) {
   const material = look.look === 'material';
   const made = mountLiquidGlassSheet({
@@ -164,13 +176,7 @@ function sheet(label, content, detents = ['fit'], about = null) {
     detents,
     stops: 'detents',
     wide: { from: 900, layout: 'card', width: '460px' },
-    glass: {
-      theme: isDark() ? 'dark' : 'light',
-      transparency: material ? 0 : Math.round(38 - look.clarity * 0.34),
-      background: material ? 'var(--m-surface-container-low)' : undefined,
-      rim: !material,
-      blur: material ? 0 : 24,
-    },
+    glass: sheetGlass(),
     springs: material ? { open: { response: 0.32, dampingRatio: 0.8 } } : undefined,
   });
   sheets.add(made);
@@ -288,16 +294,7 @@ function lookSheet() {
       wire();
       s.update();
     }
-    const m = look.look === 'material';
-    s.setOptions({
-      glass: {
-        theme: isDark() ? 'dark' : 'light',
-        transparency: m ? 0 : Math.round(38 - look.clarity * 0.34),
-        background: m ? 'var(--m-surface-container-low)' : 'light-dark(#f6f6f8, #232327)',
-        rim: !m,
-        blur: m ? 0 : 24,
-      },
-    });
+    s.setOptions({ glass: sheetGlass() });
   }
   function wire() {
     box.onclick = (e) => {

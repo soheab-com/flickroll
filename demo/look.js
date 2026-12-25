@@ -161,6 +161,8 @@ export function apply() {
     // The iOS 27 slider: clear at one end, tinted at the other.
     set['--glass-fill'] = `${Math.round(18 + look.clarity * 0.74)}%`;
     set['--glass-blur'] = `${(3 + look.clarity * 0.2).toFixed(1)}px`;
+    // How much of the accent is in it.
+    set['--glass-tint'] = `${(3 + look.clarity * 0.11).toFixed(1)}%`;
   }
   for (const [k, v] of Object.entries(set)) root.style.setProperty(k, v);
   // What the next page load needs to paint its very first frame right. index.html reads it before anything is drawn.

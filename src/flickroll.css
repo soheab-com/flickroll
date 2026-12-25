@@ -102,6 +102,7 @@
   .flk-playing .flk-play { opacity: 0; pointer-events: none; }
   .flk-info { position: absolute; inset: auto 0 0; box-sizing: border-box; max-height: 62svh; display: flex; flex-direction: column; border-radius: 28px 28px 0 0; background: var(--flk-panel, var(--_raised)); padding-bottom: env(safe-area-inset-bottom, 0px); will-change: transform; }
   .flk-info::after { content: ''; position: absolute; inset: 99% 0 auto; height: 40vh; background: inherit; }
+  .flk-scrim { position: absolute; inset: 0; background: var(--flk-scrim, none); opacity: 0; pointer-events: none; }
   .flk-info-body { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
   .flk-grabber { flex: none; width: 36px; height: 5px; margin: 7px auto 3px; border-radius: 3px; background: var(--_soft); opacity: .5; }
 

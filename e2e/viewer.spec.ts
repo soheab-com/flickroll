@@ -183,3 +183,20 @@ test('without zooming, the filmstrip or playing by itself', async ({ page }) => 
   await expect(page.locator('.flk-current .flk-play')).toBeVisible();
   await expect(page.locator('.flk-playing')).toHaveCount(0);
 });
+
+test('for see-through details the picture reaches under them, and the app hears where they are', async ({ page }) => {
+  await page.goto('/examples/?look=glass&under=30');
+  await page.getByText('Album 2', { exact: true }).tap();
+  await page.locator('.flk-tile[data-index="1"]').tap();
+  await expect(page.locator('.flk-viewer:not(.flk-moving)')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.locator('.flk-info-button').tap();
+  await page.waitForTimeout(900);
+  const info = (await page.locator('.flk-info').boundingBox())!;
+  const picture = (await page.locator('.flk-slide.flk-current').boundingBox())!;
+  expect(Math.abs(picture.y + picture.height - info.y - 30)).toBeLessThan(2);
+  const open = () => page.locator('.flk-info').evaluate((panel) => Number(panel.dataset.open));
+  expect(await open()).toBeCloseTo(1, 1);
+  await page.locator('.flk-info-button').tap();
+  await expect.poll(open).toBe(0);
+});

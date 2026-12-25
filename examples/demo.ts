@@ -171,6 +171,12 @@ function album(number: number, back = false) {
       zoomToClose: !query.has('stay'),
       pullToClose: !query.has('stay'),
       swipeToClose: !query.has('stay'),
+      ...(query.has('under') && {
+        infoUnder: Number(query.get('under')),
+        onInfo: (panel: HTMLElement, open: number) => {
+          panel.dataset.open = String(open);
+        },
+      }),
       ...(query.has('plain') && { maxZoom: 1, filmstrip: false, autoplay: false }),
       look,
       ...(query.has('menu') && {

@@ -129,7 +129,7 @@ Flickroll never contacts anyone by itself: it only loads the addresses you give 
 
 ## Styling
 
-Set these on any ancestor: `--flk-surface`, `--flk-ink`, `--flk-soft`, `--flk-raised`, `--flk-accent`, `--flk-on-accent`, `--flk-glass`, `--flk-blur`, `--flk-rim`, `--flk-panel`, `--flk-page`, `--flk-quick`, `--flk-z-index`, `--flk-menu-z-index`. For Material also `--flk-tonal`, `--flk-bar`, `--flk-key`, `--flk-selected`, `--flk-arrow` and `--flk-arrow-armed`, each with an `--flk-on-…` text colour where it has text. The styles sit in the `flickroll` cascade layer, so your own rules win.
+Set these on any ancestor: `--flk-surface`, `--flk-ink`, `--flk-soft`, `--flk-raised`, `--flk-accent`, `--flk-on-accent`, `--flk-glass`, `--flk-blur`, `--flk-rim`, `--flk-panel`, `--flk-scrim` (over the picture while the details are open), `--flk-page`, `--flk-quick`, `--flk-z-index`, `--flk-menu-z-index`. For Material also `--flk-tonal`, `--flk-bar`, `--flk-key`, `--flk-selected`, `--flk-arrow` and `--flk-arrow-armed`, each with an `--flk-on-…` text colour where it has text. The styles sit in the `flickroll` cascade layer, so your own rules win.
 
 ## Code map
 

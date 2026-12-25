@@ -136,6 +136,13 @@ export interface ViewerOptions<T extends Photo> {
   info?: (item: T) => Element;
   /** Show the details beside the picture from the start on wide screens. */
   infoOpen?: boolean;
+  /**
+   * How far the picture reaches under the details on phones, in pixels, for details on see-through glass. By default it
+   * stays above them.
+   */
+  infoUnder?: number;
+  /** The details on a phone moved: their panel, and how far it is open, from 0 to 1. For dressing it up. */
+  onInfo?: (panel: HTMLElement, open: number) => void;
   actions?: readonly ViewerAction<T>[];
   /**
    * Pinch a picture or file smaller to put it back in the grid. False springs back to the whole picture instead.

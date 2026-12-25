@@ -164,7 +164,8 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   const details = make('div', 'flk-info-body');
   panel.append(make('div', 'flk-grabber'), details);
   root.append(veil, stage, previous, next, top, bottom);
-  if (options.info) root.append(panel);
+  const scrim = make('div', 'flk-scrim');
+  if (options.info) root.append(scrim, panel);
   document.body.append(root);
 
   const scrollbar = innerWidth - document.documentElement.clientWidth;
@@ -295,15 +296,18 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
   const corner = material ? 24 : 0;
 
   let shown = 0;
+  let opened = false;
   function paint(v: Record<'tx' | 'x' | 'y' | 's' | 'm' | 'o' | 'i', number>) {
     const slide = slides.get(at);
     if (!slide) return;
     const info = wide() ? 0 : clamp(v.i, -0.2, 1.2);
     const place = (r: Rect) => {
       // With the details open the picture sits above them, smaller if it has to be.
-      const room = H - panelHeight - 24;
+      const under = options.infoUnder ?? 0;
+      const room = H - panelHeight + (under || -24);
       const scale = Math.min(1, (room - 56) / r.h);
-      return { y: (56 + room) / 2 - (r.y + r.h / 2), s: scale };
+      const middle = under ? room - (r.h * scale) / 2 : (56 + room) / 2;
+      return { y: middle - (r.y + r.h / 2), s: scale };
     };
     const lifted = place(slide.rect);
     slide.element.style.transform = `translate(${v.tx + v.x}px,${v.y + lifted.y * info}px) scale(${v.s * mix(1, lifted.s, info)})`;
@@ -328,6 +332,10 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
       bottom.style.opacity = String(clamp(1 - v.i * 2.5, 0, 1));
       bottom.style.visibility = v.i > 0.4 ? 'hidden' : '';
       panel.style.visibility = v.i > 0.001 ? 'visible' : 'hidden';
+      scrim.style.opacity = String(clamp(v.i, 0, 1) * clamp(v.o, 0, 1));
+      const is = v.i > 0.001;
+      if (is || opened) options.onInfo?.(panel, is ? Math.min(v.i, 1) : 0);
+      opened = is;
     }
   }
   const move = createSprings({ ...home, o: 0, i: 0 }, paint, spring, ['s', 'm', 'o', 'i']);
@@ -548,6 +556,7 @@ export function openViewer<T extends Photo>(grid: Grid<T>, options: ViewerOption
     film.destroy();
     arrow?.hide();
     grid.hide(null);
+    if (opened) options.onInfo?.(panel, 0);
     root.remove();
     Object.assign(document.body.style, bodyStyle);
     options.onClose?.();

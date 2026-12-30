@@ -4,6 +4,8 @@ All notable changes to this package are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Fixed
 
 - Preserve viewer, filters, player and menu layout under a plain element reset.
@@ -30,4 +32,5 @@ All notable changes to this package are listed here. The format follows [Keep a 
 - `watchUnder`, for floating glass that bends the pictures under it in Safari.
 - Support for the keyboard, screen readers, Reduce Motion and Reduce Transparency.
 
+[0.2.0]: https://github.com/soheab-com/flickroll/releases/tag/v0.2.0
 [0.1.0]: https://github.com/soheab-com/flickroll/releases/tag/v0.1.0

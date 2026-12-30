@@ -129,7 +129,11 @@ Flickroll never contacts anyone by itself: it only loads the addresses you give 
 
 ## Styling
 
-Set these on any ancestor: `--flk-surface`, `--flk-ink`, `--flk-soft`, `--flk-raised`, `--flk-accent`, `--flk-on-accent`, `--flk-glass`, `--flk-blur`, `--flk-rim`, `--flk-panel`, `--flk-scrim` (over the picture while the details are open), `--flk-page`, `--flk-quick`, `--flk-z-index`, `--flk-menu-z-index`. For Material also `--flk-tonal`, `--flk-bar`, `--flk-key`, `--flk-selected`, `--flk-arrow` and `--flk-arrow-armed`, each with an `--flk-on-…` text colour where it has text. The styles sit in the `flickroll` cascade layer, so your own rules win.
+Set these on any ancestor: `--flk-surface`, `--flk-ink`, `--flk-soft`, `--flk-raised`, `--flk-accent`, `--flk-on-accent`, `--flk-glass`, `--flk-blur`, `--flk-rim`, `--flk-panel`, `--flk-scrim` (over the picture while the details are open), `--flk-page`, `--flk-quick`, `--flk-z-index`, `--flk-menu-z-index`. For Material also `--flk-tonal`, `--flk-bar`, `--flk-key`, `--flk-selected`, `--flk-arrow` and `--flk-arrow-armed`, each with an `--flk-on-…` text colour where it has text. The viewer stacks at `950` by default, above a Liquid Glass Navbar at `900` and below a Liquid Glass Sheet at `1000`. Flickroll menus stack at `1000` so they can open above the viewer.
+
+The details panel pads the element returned by `info` and gives headings and paragraphs simple defaults. Its `--flk-info-padding` defaults to `12px 18px 20px`. Set it to `0` on an ancestor or on `.flk-info-body` if your details supply their own padding.
+
+The `flickroll` cascade layer holds the layout and appearance. Structural spacing is protected against element resets. Use custom properties to change it, including `--flk-top-padding`, `--flk-bottom-padding`, `--flk-tools-padding`, `--flk-group-padding`, `--flk-title-padding`, `--flk-filters-padding`, `--flk-filters-margin` and `--flk-player-padding`. Use your own scoped classes for colours, type and content styling.
 
 ## Code map
 

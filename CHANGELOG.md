@@ -2,6 +2,14 @@
 
 All notable changes to this package are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). Before 1.0 the API can still change.
 
+## [Unreleased]
+
+### Fixed
+
+- Preserve viewer, filters, player and menu layout under a plain element reset.
+- Give viewer details their own configurable padding and default heading and paragraph styles.
+- Stack the viewer above a fixed Liquid Glass Navbar and below a Liquid Glass Sheet.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

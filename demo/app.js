@@ -24,7 +24,7 @@ import { addAlbum, albums, bytes, filters, live, log, mark, photo, save, sorts, 
 import { who } from './locks.js';
 import { BENDS, change, isDark, look, onLook, palettes, schemeVars, sheetLook, spring, usePhoto } from './look.js';
 import { pages } from './pages.js';
-import { el, esc, fitTitle, icon, toast, wide } from './ui.js';
+import { el, esc, fitTitle, icon, once, toast, wide } from './ui.js';
 import { onlyPictures, pickFiles, uploadSheet } from './upload.js';
 import { mountLiquidGlassNavbar } from './vendor/navbar/index.js';
 import { bendEdge, mountLiquidGlassSheet } from './vendor/sheet/index.js';
@@ -256,7 +256,7 @@ function albumSheet(files, done) {
   for (const row of box.querySelectorAll('[data-slug]'))
     row.querySelector('.grow > span').textContent = albums.find((a) => a.slug === row.dataset.slug).title;
   const s = sheet('Add to album', box, ['fit'], { name: 'album', files: ids(files) });
-  const put = async (album) => {
+  const put = once(async (album) => {
     const before = files.map((f) => f.album);
     for (const f of files) mark(f, { album: album.title });
     await s.close();
@@ -269,7 +269,7 @@ function albumSheet(files, done) {
     });
     done?.();
     state.changed?.();
-  };
+  });
   box.querySelector('.list').onclick = (e) => {
     const row = e.target.closest('.row');
     if (row) void put(albums.find((a) => a.slug === row.dataset.slug));
@@ -362,7 +362,7 @@ function share(what, name = what?.name) {
     `<div class="pane"><h2>Share</h2><div class="list"><button class="row" type="button" data-do="copy">${icon('link')}<span class="grow">Copy link<small>Opens for anyone who passes the lock</small></span></button><button class="row" type="button" data-do="private">${icon('key-round')}<span class="grow">Private link<small>Skips the lock. Ends after a week or 10 visits</small></span></button>${navigator.share ? `<button class="row" type="button" data-do="send">${icon('share')}<span class="grow">Send with…<small>The share menu of your device</small></span></button>` : ''}</div></div>`,
   );
   const s = sheet('Share', box, ['fit'], { name: 'share', files: ids(list), called });
-  box.querySelector('.list').onclick = async (e) => {
+  box.querySelector('.list').onclick = once(async (e) => {
     const act = e.target.closest('.row')?.dataset.do;
     if (act === 'send') return void navigator.share({ title: called, url: links.split('\n')[0] }).catch(() => {});
     if (act === 'copy') await copy(links, 'Link copied');
@@ -373,7 +373,7 @@ function share(what, name = what?.name) {
       await copy(links, 'Private link copied. It is under Share links');
     }
     if (act) await s.close();
-  };
+  });
 }
 
 // The bottom bar of the manager, in each look's own form

@@ -3,7 +3,7 @@ import { mountLockEditor } from '../src/locks/index.js';
 import { log, mark, save, store } from './data.js';
 import { kinds, lockName, withoutSecrets } from './locks.js';
 import { look } from './look.js';
-import { el, icon, toast } from './ui.js';
+import { el, icon, once, toast } from './ui.js';
 
 /** 128 random bits, so nobody finds a link by trying. */
 export const secret = () =>
@@ -70,7 +70,7 @@ export function accessSheet(files, { sheet, copy, linkTo, done, changed }) {
     },
   });
   s = sheet('Access', box, ['fit'], { name: 'access', files: files.map((f) => f.id) });
-  box.querySelector('.main').onclick = async () => {
+  box.querySelector('.main').onclick = once(async () => {
     if (!editor.check()) return;
     const chosen = editor.value;
     const saved = chosen?.saved ?? null;
@@ -104,7 +104,7 @@ export function accessSheet(files, { sheet, copy, linkTo, done, changed }) {
     });
     done?.();
     changed?.();
-  };
+  });
 }
 
 /** Make or change a lock with a name. */

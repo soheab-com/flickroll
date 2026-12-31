@@ -541,6 +541,62 @@ test('an album can be made while adding, and gets the cover you choose', async (
   expect(await cover()).not.toBe(before);
 });
 
+test('tapping a button twice does it once, and Undo still brings back what was there', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await start(page, 'glass', true);
+  await page.goto(at('#/manage'));
+  const count = page.locator('.flk-header p');
+  const closed = () => expect(page.locator('.lg-sheet')).toHaveCount(0);
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.nav-host').getByRole('button', { name: 'Upload' }).tap();
+  await (await chooser).setFiles(['site/icon-180.png']);
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: /^Upload 1 picture/ }).dblclick();
+  await expect(page.getByText(/^1 picture added/)).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(count).toHaveText('55 items');
+
+  const badge = page.locator('.flk-tile[data-index="0"] .flk-badge');
+  await expect(badge).toHaveCount(0);
+  await hold(page, 0, 'Access');
+  await page.waitForTimeout(500);
+  await page.getByRole('switch', { name: 'My own devices' }).tap();
+  await page.getByRole('button', { name: 'Save' }).dblclick();
+  await closed();
+  await expect(badge).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo' }).tap();
+  await expect(badge).toHaveCount(0);
+
+  const inAlbum = async () => {
+    await page.goto(at('#/manage/collections'));
+    const card = await page.locator('.card', { hasText: 'Leaf season' }).innerText();
+    await page.goto(at('#/manage'));
+    return card;
+  };
+  const before = await inAlbum();
+  await hold(page, 0, 'Add to album');
+  await page.waitForTimeout(500);
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Leaf season/ })
+    .dblclick();
+  await closed();
+  await page.getByRole('button', { name: 'Undo' }).tap();
+  expect(await inAlbum()).toBe(before);
+
+  const links = page.locator('main').getByText('Down the coast');
+  await page.goto(at('#/manage/links'));
+  // One that is there from the start.
+  await expect(links).toHaveCount(1);
+  await page.goto(at('#/albums/coast'));
+  await page.getByRole('button', { name: 'Share' }).tap();
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: /^Private link/ }).dblclick();
+  await closed();
+  await page.goto(at('#/manage/links'));
+  await expect(links).toHaveCount(2);
+});
+
 test('the status bar takes the colour under it, and nothing colours the bottom', async ({ page }) => {
   await page.addInitScript(() =>
     localStorage.setItem('flickroll-demo:look', JSON.stringify({ look: 'material', edges: 'color' })),

@@ -26,6 +26,19 @@ export function toast(text, undo) {
   host.replaceChildren(box);
   setTimeout(() => box.remove(), 4500);
 }
+/** Something that must not happen twice when its button is tapped twice. */
+export function once(act) {
+  let busy = false;
+  return async (...given) => {
+    if (busy) return;
+    busy = true;
+    try {
+      await act(...given);
+    } finally {
+      busy = false;
+    }
+  };
+}
 /** Stretch each line of a title to the full width by changing the letter width, never the letter height. */
 export function fitTitle(node, text) {
   const words = text.split(' ');

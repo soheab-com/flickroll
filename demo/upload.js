@@ -4,7 +4,7 @@ import { secret } from './access.js';
 import { add, addAlbum, albums, log, store } from './data.js';
 import { kinds, lockName, withoutSecrets } from './locks.js';
 import { look } from './look.js';
-import { el, icon, toast } from './ui.js';
+import { el, icon, once, toast } from './ui.js';
 
 const plural = (n) => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
 
@@ -141,7 +141,7 @@ export function uploadSheet(files, { sheet, album, done }) {
       who = button.dataset.who;
       draw();
     };
-  main.onclick = async () => {
+  main.onclick = once(async () => {
     if (who === 'lock' && (!editor.check() || !editor.value)) return;
     const called = title.value.trim();
     if (fresh && !called) return title.focus();
@@ -175,7 +175,7 @@ export function uploadSheet(files, { sheet, album, done }) {
       `${plural(made)} added to ${into ?? 'your library'}. ${made === 1 ? 'It stays' : 'They stay'} in this browser until you reload`,
     );
     done();
-  };
+  });
   s = sheet('Upload pictures', box);
   take(files);
 }
